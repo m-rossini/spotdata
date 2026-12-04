@@ -1,0 +1,228 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SpotData</title>
+<link rel="icon" href="/static/icon.svg" type="image/svg+xml">
+<meta name="theme-color" content="#f6ede0">
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4/dist/chart.umd.min.js"></script>
+<style>
+:root{
+  --bg:#f6ede0; --card:#fffbf5; --line:#e6d7c3; --text:#2c221a; --dim:#8a7664;
+  --accent:#c05a2e; --accent-rgb:192,90,46; --amber:#e0a23c;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+header{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:16px;flex-wrap:wrap;
+  padding:14px 24px;background:rgba(246,237,224,.92);border-bottom:1px solid var(--line);backdrop-filter:blur(6px)}
+h1{font:600 21px/1 ui-serif,Georgia,"Times New Roman",serif;margin:0;display:flex;align-items:center;gap:9px;letter-spacing:.2px}
+h1 img{width:26px;height:26px;border-radius:7px}
+h1 span{color:var(--accent)}
+#who{color:var(--dim);font-size:13px;margin-right:auto;display:flex;align-items:center;gap:8px}
+#who img{width:24px;height:24px;border-radius:50%}
+#who b{color:var(--text);font-weight:600}
+button,.btn{font:inherit;font-size:13px;padding:7px 14px;border-radius:999px;border:1px solid var(--line);
+  background:var(--card);color:var(--text);cursor:pointer;text-decoration:none;white-space:nowrap}
+button:hover,.btn:hover{border-color:var(--accent);color:var(--accent)}
+.primary{background:var(--accent);color:#fff8f0;border-color:var(--accent);font-weight:600}
+.primary:hover{filter:brightness(1.07);color:#fff8f0}
+main{padding:24px;max-width:1400px;margin:0 auto;display:flex;flex-direction:column;gap:24px}
+#notice{padding:0 24px;max-width:1400px;margin:16px auto 0}
+#notice .card{border-color:#c4472b;background:#fdf0ea}
+#notice h2{color:#c4472b;margin-bottom:4px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}
+.kpi{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 16px}
+.kpi .v{font-size:25px;font-weight:650;letter-spacing:-.5px}
+.kpi .l{color:var(--dim);font-size:12px;text-transform:uppercase;letter-spacing:.6px;margin-top:2px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px 20px}
+.card h2{font-size:13px;text-transform:uppercase;letter-spacing:.8px;color:var(--dim);margin:0 0 14px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:16px;align-items:start}
+.bar{display:grid;grid-template-columns:1fr auto;gap:4px 12px;margin-bottom:9px;font-size:13px}
+.bar .track{position:relative;padding:2px 0}
+.bar .fill{position:absolute;inset:0;background:rgba(var(--accent-rgb),.13);border-radius:4px;z-index:0}
+.bar .t{position:relative;z-index:1;display:flex;gap:8px;align-items:baseline;overflow:hidden;white-space:nowrap}
+.bar .t small{color:var(--dim);overflow:hidden;text-overflow:ellipsis}
+.bar .n{font-variant-numeric:tabular-nums;color:var(--accent);font-weight:600;z-index:1}
+.facts{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px}
+.fact{border-bottom:1px dashed var(--line);padding-bottom:8px}
+.fact .l{color:var(--dim);font-size:12px}
+.fact .v{font-size:15px}
+.heat{display:grid;grid-template-columns:34px repeat(24,1fr);gap:2px;font-size:9px;color:var(--dim)}
+.heat .c{aspect-ratio:1;border-radius:2px;background:#eee2d2}
+.heat .lbl{display:flex;align-items:center}
+.heat .hour{text-align:center}
+.empty{text-align:center;padding:60px 20px;color:var(--dim)}
+.empty h2{color:var(--text);font-size:23px;margin-bottom:8px;font-family:ui-serif,Georgia,serif;font-weight:600}
+.empty p{max-width:560px;margin:0 auto 18px}
+.drop{border:2px dashed var(--line);border-radius:16px;padding:26px;margin-top:20px;cursor:pointer;color:var(--dim);background:rgba(255,251,245,.5)}
+.drop.over{border-color:var(--accent);color:var(--accent)}
+#toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:var(--card);
+  border:1px solid var(--accent);padding:10px 18px;border-radius:999px;font-size:13px;opacity:0;
+  transition:opacity .25s;pointer-events:none;z-index:9;box-shadow:0 6px 24px rgba(90,60,30,.12)}
+#toast.show{opacity:1}
+.hint{color:var(--dim);font-size:12px;margin-top:10px}
+canvas{max-height:320px}
+</style>
+</head>
+<body>
+<header>
+  <h1><img src="/static/icon.svg" alt="">Spot<span>Data</span></h1>
+  <div id="who">loading…</div>
+  <a id="connect" class="btn primary" href="/login">Connect Spotify</a>
+  <button id="sync">Sync recent</button>
+  <button id="enrich">Enrich tops</button>
+  <label class="btn" for="file">Import</label>
+  <input id="file" type="file" accept=".zip,.json" hidden>
+  <button id="logout">Disconnect</button>
+</header>
+<div id="notice"></div>
+<main id="app"></main>
+<div id="toast"></div>
+<script>
+const $ = (s) => document.querySelector(s);
+let chart;
+
+function toast(msg){const t=$('#toast');t.textContent=msg;t.classList.add('show');clearTimeout(t._t);t._t=setTimeout(()=>t.classList.remove('show'),3500);}
+
+function colors(){
+  const s = getComputedStyle(document.documentElement);
+  return {accent: s.getPropertyValue('--accent-rgb').trim(),
+          line: s.getPropertyValue('--line').trim(),
+          dim: s.getPropertyValue('--dim').trim()};
+}
+const rgba = (rgb, a) => `rgba(${rgb},${a})`;
+
+function fmt(v,f){
+  if(v==null) return '—';
+  if(f==='int') return Math.round(v).toLocaleString();
+  if(f==='hours') return v<1 ? `${Math.round(v*60)} min` : `${v.toLocaleString(undefined,{maximumFractionDigits:1})} h`;
+  if(f==='pct') return `${v.toFixed(1)}%`;
+  if(f==='min') return v<120 ? `${Math.round(v)} min` : `${(v/60).toFixed(1)} h`;
+  if(f==='dec') return v.toFixed(1);
+  return String(v);
+}
+
+function barList(s){
+  const max = Math.max(1, ...s.items.map(i=>i.value));
+  return s.items.map((i,idx)=>`<div class="bar"><div class="track">
+    <div class="fill" style="width:${100*i.value/max}%"></div>
+    <div class="t"><span>${idx+1}</span><span>${esc(i.label)}</span>${i.sub?`<small>${esc(i.sub)}</small>`:''}</div>
+    </div><div class="n">${fmt(i.value, s.fmt||'int')}</div></div>`).join('');
+}
+
+function esc(s){return String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));}
+
+function render(data){
+  const app=$('#app');
+  if(data.empty){
+    app.innerHTML=`<div class="empty"><h2>No listening history yet</h2>
+      <p>Connect Spotify for live data, or import your <b>Extended streaming history</b> for lifetime stats
+      (Spotify → Account → Privacy settings → Download your data).</p>
+      <div class="drop" id="drop">Drop the <code>.zip</code> export here, or click to choose a file</div></div>`;
+    wireDrop(); return;
+  }
+  const heat = data.sections.find(s=>s.type==='heatmap');
+  app.innerHTML = data.sections.map(s=>{
+    if(s.type==='kpis') return `<div class="kpis">${s.items.map(i=>`<div class="kpi"><div class="v">${fmt(i.value,i.fmt)}</div><div class="l">${esc(i.label)}</div></div>`).join('')}</div>`;
+    if(s.type==='line') return `<div class="card"><h2>${esc(s.title)}</h2><canvas id="chart"></canvas></div>`;
+    if(s.type==='heatmap') return `<div class="card"><h2>${esc(s.title)}</h2><div class="heat" id="heat"></div></div>`;
+    if(s.type==='facts') return `<div class="card"><h2>${esc(s.title)}</h2><div class="facts">${s.items.map(f=>`<div class="fact"><div class="l">${esc(f.label)}</div><div class="v">${esc(f.value)}</div></div>`).join('')}</div></div>`;
+    return null;
+  }).filter(Boolean).join('');
+  const bars = data.sections.filter(s=>s.type==='bars');
+  const holder = document.createElement('div'); holder.className='grid';
+  holder.innerHTML = bars.map(s=>`<div class="card"><h2>${esc(s.title)}</h2>${barList(s)}</div>`).join('');
+  app.appendChild(holder);
+  drawHeat(heat); drawLine(data.sections.find(s=>s.type==='line'));
+}
+
+function drawHeat(heat){
+  if(!heat) return;
+  const c = colors();
+  const max = Math.max(1, ...heat.values.flat());
+  const el=$('#heat'); if(!el) return;
+  el.innerHTML = '<div></div>' + heat.cols.map(h=>`<div class="hour">${h%3===0?h:''}</div>`).join('');
+  heat.rows.forEach((row,r)=>{
+    el.insertAdjacentHTML('beforeend', `<div class="lbl">${esc(row)}</div>` +
+      heat.values[r].map((v,h)=>`<div class="c" title="${esc(row)} ${h}:00 · ${v} plays" style="background:${v?rgba(c.accent,0.12+0.8*v/max):''}"></div>`).join(''));
+  });
+}
+
+function drawLine(line){
+  if(!line) return;
+  const el=$('#chart'); if(!el) return;
+  const c = colors();
+  if(chart) chart.destroy();
+  chart = new Chart(el,{type:'line',data:{labels:line.labels,datasets:line.series.map(s=>({
+    label:s.name,data:s.data,borderColor:rgba(c.accent,1),backgroundColor:rgba(c.accent,.14),
+    fill:true,tension:.3,pointRadius:3,pointBackgroundColor:rgba(c.accent,1),borderWidth:2}))},options:{
+    plugins:{legend:{display:false}},maintainAspectRatio:false,
+    scales:{x:{ticks:{color:c.dim,maxTicksLimit:12},grid:{color:c.line}},
+            y:{ticks:{color:c.dim},grid:{color:c.line}}}}});
+}
+
+async function loadStatus(){
+  const s = await (await fetch('/api/status')).json();
+  const who = $('#who');
+  who.innerHTML = s.profile
+    ? `${s.profile.image?`<img src="${s.profile.image}" alt="">`:''} Connected as <b>${esc(s.profile.name||'you')}</b> · ${s.plays.toLocaleString()} plays`
+    : (s.client_id_set ? 'Not connected' : 'Set SPOTIFY_CLIENT_ID in .env');
+  $('#connect').style.display = s.connected ? 'none' : '';
+  $('#sync').style.display = $('#enrich').style.display = $('#logout').style.display = s.connected ? '' : 'none';
+  return s;
+}
+
+async function loadStats(){
+  const data = await (await fetch('/api/stats')).json();
+  render(data);
+}
+
+function wireDrop(){
+  const drop=$('#drop'); if(!drop) return;
+  drop.onclick=()=>$('#file').click();
+  drop.ondragover=e=>{e.preventDefault();drop.classList.add('over')};
+  drop.ondragleave=()=>drop.classList.remove('over');
+  drop.ondrop=e=>{e.preventDefault();drop.classList.remove('over');if(e.dataTransfer.files[0])upload(e.dataTransfer.files[0])};
+}
+
+async function upload(file){
+  const fd=new FormData(); fd.append('file',file);
+  toast('Importing '+file.name+'…');
+  const res=await fetch('/api/import',{method:'POST',body:fd});
+  const j=await res.json();
+  if(!res.ok){toast('Import failed: '+(j.error||res.status));return;}
+  toast(`Imported ${j.inserted.toLocaleString()} plays (${j.duplicates.toLocaleString()} duplicates skipped)`);
+  await loadStatus(); await loadStats();
+}
+
+$('#file').addEventListener('change',e=>{if(e.target.files[0])upload(e.target.files[0])});
+$('#sync').onclick=async()=>{
+  toast('Syncing recent plays…');
+  const r=await fetch('/api/sync',{method:'POST'}); const j=await r.json();
+  toast(r.ok?`Synced ${j.received} recent plays (${j.inserted} new)`:(j.error||'Sync failed'));
+  await loadStatus(); await loadStats();
+};
+$('#enrich').onclick=async()=>{
+  toast('Fetching genres and release years…');
+  const r=await fetch('/api/enrich',{method:'POST'}); const j=await r.json();
+  toast(r.ok?`Enriched ${j.artists} artists, ${j.tracks} tracks`:'Enrich failed');
+  await loadStats();
+};
+$('#logout').onclick=async()=>{await fetch('/logout',{method:'POST'});await loadStatus();};
+
+(async()=>{
+  if(location.protocol==='file:'){
+    document.body.innerHTML='<div class="empty"><h2>Open it through the app</h2><p>Run <code>make run</code>, then open <b>http://127.0.0.1:8888</b> — not the HTML file.</p></div>';
+    return;
+  }
+  const err=new URLSearchParams(location.search).get('error');
+  if(err){
+    $('#notice').innerHTML=`<div class="card"><h2>Spotify login failed</h2>${esc(err)}</div>`;
+    history.replaceState({},'',location.pathname);
+  }
+  await loadStatus();await loadStats();wireDrop();
+})();
+</script>
+</body>
+</html>

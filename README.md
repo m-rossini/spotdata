@@ -28,12 +28,15 @@ play more than 50 tracks, that gap is lost.
 ## Run
 
 ```bash
-python3.13 -m pip install --user -r requirements.txt
-cp .env.example .env        # then fill the values
-python3.13 app.py           # http://localhost:8888
+make init          # copy .env.example -> .env (once)
+make doctor        # checks interpreter, deps, .env, database
+make install       # pip install -r requirements.txt
+make run           # http://127.0.0.1:8888
 ```
 
-The database is a single SQLite file (`spotdata.db`).
+`make` alone lists every target. The database is a single SQLite file
+(`spotdata.db`). `PYTHON=` picks the interpreter (defaults to the first one
+that already has Flask).
 
 ### Spotify app setup
 
@@ -81,5 +84,5 @@ Every stat is a SQL query in `stats.py`. Add a `bars(...)` call (or a `line` /
 ## Tests
 
 ```bash
-python3 -m unittest -v test_stats.py
+make test
 ```

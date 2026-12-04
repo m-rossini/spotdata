@@ -4,6 +4,7 @@ import hashlib
 import json
 import os
 import secrets
+import threading
 import time
 
 from flask import Flask, jsonify, redirect, request, send_from_directory, session
@@ -34,6 +35,7 @@ CLIENT_ID = os.environ.get("SPOTIFY_CLIENT_ID", "")
 CLIENT_SECRET = os.environ.get("SPOTIFY_CLIENT_SECRET", "")
 REDIRECT_URI = os.environ.get("SPOTIFY_REDIRECT_URI", "http://127.0.0.1:8888/callback")
 PORT = int(os.environ.get("PORT", "8888"))
+SYNC_MINUTES = int(os.environ.get("SYNC_MINUTES", "10"))
 SCOPE = "user-read-recently-played user-top-read user-read-email"
 AUTH = "https://accounts.spotify.com"
 API = "https://api.spotify.com/v1"
@@ -93,6 +95,52 @@ def api_get(conn, path, **params):
         return None
     res.raise_for_status()
     return res.json()
+
+
+def recent_rows(items):
+    """Map /me/player/recently-played items to play rows."""
+    rows = []
+    for item in items:
+        track = item.get("track") or {}
+        uri = track.get("uri")
+        ts = item["played_at"].replace("T", " ").rstrip("Z").split(".")[0]
+        ms = int(track.get("duration_ms") or 0)
+        rows.append({
+            "dedupe": f"{ts}|{uri}|{ms}", "ts": ts, "ms_played": ms,
+            "track": track.get("name"), "artist": ", ".join(
+                a["name"] for a in track.get("artists", [])),
+            "album": (track.get("album") or {}).get("name"), "track_uri": uri,
+            "episode": None, "show": None, "episode_uri": None,
+            "platform": None, "country": None, "reason_start": None,
+            "reason_end": None, "shuffle": 0, "skipped": 0, "offline": 0,
+            "incognito": 0, "source": "recent",
+        })
+    return rows
+
+
+def collect_recent(conn):
+    """Fetch the API's last 50 plays and store the new ones."""
+    recent = api_get(conn, "me/player/recently-played", limit=50)
+    if recent is None:
+        return None
+    rows = recent_rows(recent.get("items", []))
+    return {"received": len(rows), "inserted": store.add_plays(conn, rows),
+            "total": store.count_plays(conn)}
+
+
+def poller(interval):
+    """Keep collecting from now on; the API cannot give us anything older."""
+    while True:
+        try:
+            conn = store.connect()
+            if store.get_tokens(conn):
+                result = collect_recent(conn)
+                if result and result["inserted"]:
+                    print(f"[sync] +{result['inserted']} plays", flush=True)
+            conn.close()
+        except Exception as exc:  # a dead network must not kill the poller
+            print(f"[sync] failed: {exc}", flush=True)
+        time.sleep(interval)
 
 
 @app.get("/")
@@ -199,30 +247,11 @@ def import_export():
 @app.post("/api/sync")
 def sync_recent():
     conn = store.connect()
-    recent = api_get(conn, "me/player/recently-played", limit=50)
-    if recent is None:
-        conn.close()
-        return jsonify(error="not connected"), 401
-    rows = []
-    for item in recent.get("items", []):
-        track = item.get("track") or {}
-        uri = track.get("uri")
-        ts = item["played_at"].replace("T", " ").rstrip("Z").split(".")[0]
-        ms = int(track.get("duration_ms") or 0)
-        rows.append({
-            "dedupe": f"{ts}|{uri}|{ms}", "ts": ts, "ms_played": ms,
-            "track": track.get("name"), "artist": ", ".join(
-                a["name"] for a in track.get("artists", [])),
-            "album": (track.get("album") or {}).get("name"), "track_uri": uri,
-            "episode": None, "show": None, "episode_uri": None,
-            "platform": None, "country": None, "reason_start": None,
-            "reason_end": None, "shuffle": 0, "skipped": 0, "offline": 0,
-            "incognito": 0, "source": "recent",
-        })
-    inserted = store.add_plays(conn, rows)
-    total = store.count_plays(conn)
+    result = collect_recent(conn)
     conn.close()
-    return jsonify(received=len(rows), inserted=inserted, total=total)
+    if result is None:
+        return jsonify(error="not connected"), 401
+    return jsonify(result)
 
 
 @app.post("/api/enrich")
@@ -259,4 +288,5 @@ def enrich():
 
 
 if __name__ == "__main__":
+    threading.Thread(target=poller, args=(SYNC_MINUTES * 60,), daemon=True).start()
     app.run(host="127.0.0.1", port=PORT, debug=False)

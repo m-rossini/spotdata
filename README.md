@@ -20,6 +20,11 @@ For real lifetime numbers you need Spotify's **Extended streaming history**:
 
 The app does both: OAuth for live data, import for full history.
 
+While it is running, it polls the last 50 plays every `SYNC_MINUTES`
+(default 10) and stores anything new — so history keeps growing on its own
+from now on. It cannot backfill: if the app is off for long enough that you
+play more than 50 tracks, that gap is lost.
+
 ## Run
 
 ```bash
@@ -70,6 +75,8 @@ Every stat is a SQL query in `stats.py`. Add a `bars(...)` call (or a `line` /
   URIs; those are stored as-is and counted.
 - Exact duplicate rows are dropped on re-import, so importing twice is safe.
 - The server binds to `127.0.0.1` only. This is a single-user local app.
+- Auto-sync and the **Sync recent** button use the same code path; both are
+  idempotent thanks to the dedupe key.
 
 ## Tests
 

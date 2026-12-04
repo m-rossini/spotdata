@@ -8,6 +8,8 @@ import importer  # noqa: E402
 import stats  # noqa: E402
 import store  # noqa: E402
 
+from app import recent_rows  # noqa: E402
+
 
 EXTENDED = {
     "ts": "2021-05-10T07:43:13Z", "ms_played": 256000,
@@ -49,6 +51,20 @@ class StoreTest(unittest.TestCase):
         kpis = data["sections"][0]["items"]
         self.assertEqual(kpis[0]["value"], 2)
         self.assertAlmostEqual(kpis[1]["value"], (256000 + 120000) / 3_600_000)
+
+
+class RecentTest(unittest.TestCase):
+    def test_recent_rows(self):
+        items = [{
+            "played_at": "2024-01-02T03:04:05.678Z",
+            "track": {"uri": "spotify:track:x", "name": "T", "duration_ms": 180000,
+                      "artists": [{"name": "A"}], "album": {"name": "Al"}},
+        }]
+        row = recent_rows(items)[0]
+        self.assertEqual(row["ts"], "2024-01-02 03:04:05")
+        self.assertEqual(row["dedupe"], "2024-01-02 03:04:05|spotify:track:x|180000")
+        self.assertEqual(row["artist"], "A")
+        self.assertEqual(row["source"], "recent")
 
 
 if __name__ == "__main__":

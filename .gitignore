@@ -5,3 +5,8 @@ target/
 *.iml
 .vscode/
 *.log
+.venv/
+__pycache__/
+*.pyc
+spotdata.db
+.session_key

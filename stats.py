@@ -1,0 +1,251 @@
+"""All derived statistics. Every section is plain SQL over the plays table."""
+from collections import Counter
+
+DAY_NAMES = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+
+
+def build(conn):
+    q = lambda sql, args=(): conn.execute(sql, args).fetchall()
+
+    total = q("""
+        SELECT count(*) n, coalesce(sum(ms_played),0) ms,
+               count(DISTINCT coalesce(track_uri, track || '|' || artist)) tracks,
+               count(DISTINCT artist) artists,
+               count(DISTINCT album) albums,
+               count(DISTINCT substr(ts,1,10)) days
+        FROM plays WHERE track IS NOT NULL OR episode IS NOT NULL
+    """)[0]
+    if not total["n"]:
+        return {"empty": True, "sections": []}
+
+    n, ms = total["n"], total["ms"]
+    skips = q("SELECT coalesce(sum(skipped),0) s FROM plays WHERE track IS NOT NULL")[0]["s"]
+    hours = ms / 3_600_000
+    per_day = n / total["days"] if total["days"] else 0
+    avg_min = ms / n / 60_000
+
+    sections = [{
+        "type": "kpis",
+        "items": [
+            {"label": "Plays", "value": n, "fmt": "int"},
+            {"label": "Listening time", "value": hours, "fmt": "hours"},
+            {"label": "Unique tracks", "value": total["tracks"], "fmt": "int"},
+            {"label": "Artists", "value": total["artists"], "fmt": "int"},
+            {"label": "Albums", "value": total["albums"], "fmt": "int"},
+            {"label": "Active days", "value": total["days"], "fmt": "int"},
+            {"label": "Plays / active day", "value": per_day, "fmt": "dec"},
+            {"label": "Avg track length", "value": avg_min, "fmt": "min"},
+            {"label": "Skip rate", "value": 100 * skips / n, "fmt": "pct"},
+        ],
+    }]
+
+    def bars(title, sql, fmt="int", limit=None):
+        rows = q(sql)
+        return {"type": "bars", "title": title, "fmt": fmt, "items": [
+            {"label": r["label"], "sub": r["sub"] if "sub" in r.keys() else None,
+             "value": r["value"]} for r in rows
+        ]}
+
+    sections.append(bars("Top tracks", """
+        SELECT track AS label, max(artist) AS sub, count(*) AS value
+        FROM plays WHERE track IS NOT NULL
+        GROUP BY coalesce(track_uri, track || '|' || artist)
+        ORDER BY value DESC LIMIT 15
+    """))
+    sections.append(bars("Top artists", """
+        SELECT artist AS label, NULL AS sub, count(*) AS value
+        FROM plays WHERE artist IS NOT NULL
+        GROUP BY artist ORDER BY value DESC LIMIT 15
+    """))
+    sections.append(bars("Top albums", """
+        SELECT album AS label, max(artist) AS sub, count(*) AS value
+        FROM plays WHERE album IS NOT NULL
+        GROUP BY album ORDER BY value DESC LIMIT 15
+    """))
+    sections.append(bars("Most played by time", """
+        SELECT track AS label, max(artist) AS sub, sum(ms_played) / 60000 AS value
+        FROM plays WHERE track IS NOT NULL
+        GROUP BY coalesce(track_uri, track || '|' || artist)
+        ORDER BY value DESC LIMIT 15
+    """, fmt="min"))
+
+    # Listening hours per month (chart).
+    months = q("""
+        SELECT substr(ts,1,7) AS m, sum(ms_played) / 3600000.0 AS h
+        FROM plays WHERE track IS NOT NULL OR episode IS NOT NULL
+        GROUP BY m ORDER BY m
+    """)
+    sections.append({"type": "line", "title": "Listening hours per month",
+                     "labels": [r["m"] for r in months],
+                     "series": [{"name": "hours", "data": [round(r["h"], 1) for r in months]}]})
+
+    # Hour x weekday heatmap.
+    heat = [[0] * 24 for _ in range(7)]
+    for r in q("""
+        SELECT cast(strftime('%w', ts) AS int) AS wd,
+               cast(substr(ts,12,2) AS int) AS h, count(*) AS n
+        FROM plays WHERE track IS NOT NULL GROUP BY wd, h
+    """):
+        heat[(r["wd"] + 6) % 7][r["h"]] = r["n"]  # Sunday(0) -> Monday-first
+    sections.append({"type": "heatmap", "title": "When you listen",
+                     "rows": DAY_NAMES, "cols": list(range(24)), "values": heat})
+
+    sections.append(bars("Plays by hour of day", """
+        SELECT cast(substr(ts,12,2) AS int) AS label, NULL AS sub, count(*) AS value
+        FROM plays WHERE track IS NOT NULL GROUP BY label ORDER BY label
+    """))
+
+    sections.append(bars("Platforms", """
+        SELECT coalesce(platform,'unknown') AS label, NULL AS sub, count(*) AS value
+        FROM plays GROUP BY label ORDER BY value DESC LIMIT 10
+    """))
+    sections.append(bars("Countries", """
+        SELECT coalesce(country,'unknown') AS label, NULL AS sub, count(*) AS value
+        FROM plays GROUP BY label ORDER BY value DESC LIMIT 10
+    """))
+    sections.append(bars("How tracks end", """
+        SELECT coalesce(reason_end,'unknown') AS label, NULL AS sub, count(*) AS value
+        FROM plays WHERE track IS NOT NULL GROUP BY label ORDER BY value DESC LIMIT 10
+    """))
+
+    discover = q("""
+        SELECT y AS label, NULL AS sub, count(*) AS value FROM (
+            SELECT artist, min(substr(ts,1,4)) AS y FROM plays
+            WHERE artist IS NOT NULL GROUP BY artist
+        ) GROUP BY y ORDER BY y
+    """)
+    sections.append({"type": "bars", "title": "New artists discovered per year",
+                     "fmt": "int",
+                     "items": [{"label": r["label"], "sub": None, "value": r["value"]}
+                               for r in discover]})
+
+    # Longest streak of consecutive active days.
+    streak = q("""
+        WITH d AS (SELECT DISTINCT date(ts) AS day FROM plays),
+        g AS (SELECT day, julianday(day) - row_number() OVER (ORDER BY day) AS grp FROM d)
+        SELECT count(*) AS n, min(day) AS start, max(day) AS end
+        FROM g GROUP BY grp ORDER BY n DESC LIMIT 1
+    """)
+    streak = streak[0] if streak else None
+
+    # Longest continuous session (gap under 30 minutes).
+    session = q("""
+        WITH p AS (
+            SELECT ts, ms_played,
+                   (julianday(ts) - julianday(LAG(ts) OVER (ORDER BY ts))) * 1440 AS gap
+            FROM plays WHERE track IS NOT NULL
+        ), s AS (
+            SELECT ts, ms_played,
+                   sum(CASE WHEN gap IS NULL OR gap > 30 THEN 1 ELSE 0 END)
+                   OVER (ORDER BY ts ROWS UNBOUNDED PRECEDING) AS sid
+            FROM p
+        ) SELECT max(total) AS m FROM (
+            SELECT sid, sum(ms_played) / 60000.0 AS total FROM s GROUP BY sid
+        )
+    """)
+    session = session[0]["m"] if session else None
+
+    binge = q("""
+        SELECT track AS label, artist AS sub, count(*) AS value
+        FROM plays WHERE track IS NOT NULL
+        GROUP BY coalesce(track_uri, track || '|' || artist), date(ts)
+        ORDER BY value DESC LIMIT 1
+    """)
+    binge = binge[0] if binge else None
+
+    repeat = q("""
+        WITH p AS (
+            SELECT ts, track, artist,
+                   coalesce(track_uri, track || '|' || artist) AS k,
+                   LAG(coalesce(track_uri, track || '|' || artist))
+                   OVER (ORDER BY ts) AS pk
+            FROM plays WHERE track IS NOT NULL
+        ), g AS (
+            SELECT ts, track, artist, k,
+                   sum(CASE WHEN k IS NOT pk THEN 1 ELSE 0 END)
+                   OVER (ORDER BY ts) AS grp
+            FROM p
+        )
+        SELECT max(track) AS label, max(artist) AS sub, count(*) AS value
+        FROM g GROUP BY grp ORDER BY value DESC LIMIT 1
+    """)
+
+    best_day = q("""
+        SELECT date(ts) AS d, sum(ms_played) / 60000.0 AS mins
+        FROM plays WHERE track IS NOT NULL GROUP BY d ORDER BY mins DESC LIMIT 1
+    """)
+
+    edges = q("SELECT min(ts) AS first, max(ts) AS last FROM plays")[0]
+    shares = q("""
+        SELECT sum(shuffle) sh, sum(offline) off, sum(incognito) inc
+        FROM plays WHERE track IS NOT NULL
+    """)[0]
+    top_artist = q("""
+        SELECT artist, count(*) n FROM plays WHERE artist IS NOT NULL
+        GROUP BY artist ORDER BY n DESC LIMIT 1
+    """)
+    top_artist = top_artist[0] if top_artist else None
+
+    facts = [
+        {"label": "First play", "value": edges["first"]},
+        {"label": "Last play", "value": edges["last"]},
+    ]
+    if streak:
+        facts.append({"label": "Longest daily streak",
+                      "value": f"{streak['n']} days ({streak['start']} → {streak['end']})"})
+    if session:
+        facts.append({"label": "Longest session", "value": f"{session:.0f} min"})
+    if binge:
+        facts.append({"label": "Most played in one day",
+                      "value": f"{binge['label']} — {binge['value']}x"})
+    if best_day:
+        facts.append({"label": "Heaviest day",
+                      "value": f"{best_day[0]['d']} — {best_day[0]['mins']:.0f} min"})
+    if top_artist:
+        facts.append({"label": "Top artist share",
+                      "value": f"{top_artist['artist']} — {100 * top_artist['n'] / n:.1f}%"})
+    facts += [
+        {"label": "Shuffle plays", "value": f"{100 * shares['sh'] / n:.1f}%"},
+        {"label": "Offline plays", "value": f"{100 * shares['off'] / n:.1f}%"},
+        {"label": "Incognito plays", "value": f"{100 * shares['inc'] / n:.1f}%"},
+    ]
+    if repeat:
+        facts.append({"label": "Longest on-repeat run",
+                      "value": f"{repeat[0]['label']} — {repeat[0]['value']}x in a row"})
+    sections.append({"type": "facts", "title": "Milestones", "items": facts})
+
+    # Enrichment-only sections (need the Spotify API), skipped when absent.
+    genre_rows = q("""
+        SELECT p.artist AS artist, count(*) AS n FROM plays p
+        WHERE p.artist IS NOT NULL GROUP BY p.artist ORDER BY n DESC LIMIT 300
+    """)
+    meta = {r["name"]: r["genres"] for r in q("SELECT * FROM artist_meta")}
+    if meta:
+        genres = Counter()
+        for row in genre_rows:
+            try:
+                names = __import__("json").loads(meta.get(row["artist"]) or "[]")
+            except ValueError:
+                names = []
+            for g in names:
+                genres[g] += row["n"]
+        if genres:
+            sections.append({"type": "bars", "title": "Genres (top artists)", "fmt": "int",
+                             "items": [{"label": g, "sub": None, "value": v}
+                                       for g, v in genres.most_common(15)]})
+
+    decades = q("""
+        SELECT (cast(substr(m.release_date,1,4) AS int) / 10) * 10 AS label,
+               NULL AS sub, count(*) AS value
+        FROM plays p JOIN track_meta m ON m.uri = p.track_uri
+        WHERE m.release_date IS NOT NULL AND length(m.release_date) >= 4
+        GROUP BY label ORDER BY label
+    """)
+    if decades:
+        sections.append({"type": "bars", "title": "Releases by decade (enriched tracks)",
+                         "fmt": "int",
+                         "items": [{"label": f"{r['label']}s", "sub": None,
+                                    "value": r["value"]} for r in decades]})
+
+    return {"empty": False, "sections": sections,
+            "status": {"plays": n, "first": edges["first"], "last": edges["last"]}}

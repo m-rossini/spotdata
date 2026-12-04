@@ -168,9 +168,14 @@ def login():
 
 @app.get("/callback")
 def callback():
-    if (request.args.get("error") or not request.args.get("code")
-            or request.args.get("state") != session.get("state")):
-        return redirect("/?error=login_failed")
+    from urllib.parse import quote
+    err = request.args.get("error")
+    if err:
+        print(f"[login] spotify said: {err}", flush=True)
+        return redirect("/?error=" + quote(err))
+    if not request.args.get("code") or request.args.get("state") != session.get("state"):
+        print("[login] state mismatch or missing code", flush=True)
+        return redirect("/?error=" + quote("state mismatch (open /login again)"))
     import requests
     data = {"grant_type": "authorization_code", "code": request.args["code"],
             "redirect_uri": REDIRECT_URI, "client_id": CLIENT_ID,
@@ -179,7 +184,13 @@ def callback():
         data["client_secret"] = CLIENT_SECRET
     res = requests.post(f"{AUTH}/api/token", data=data, timeout=20)
     if res.status_code != 200:
-        return redirect("/?error=token_exchange")
+        try:
+            body = res.json()
+            detail = body.get("error_description") or body.get("error")
+        except ValueError:
+            detail = res.text[:200]
+        print(f"[login] token exchange {res.status_code}: {detail}", flush=True)
+        return redirect("/?error=" + quote(f"token exchange: {detail}"))
     body = res.json()
     conn = store.connect()
     store.set_tokens(conn, body["access_token"], body.get("refresh_token"),

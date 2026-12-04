@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SpotData</title>
+<link rel="icon" href="data:,">
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4/dist/chart.umd.min.js"></script>
 <style>
 :root{--bg:#0d0f0e;--card:#171a19;--line:#252a28;--text:#e8ecea;--dim:#8b9691;--accent:#1ed760}
@@ -18,8 +19,8 @@ h1 span{color:var(--accent)}
 button,.btn{font:inherit;font-size:13px;padding:7px 14px;border-radius:999px;border:1px solid var(--line);
   background:#1d2220;color:var(--text);cursor:pointer;text-decoration:none;white-space:nowrap}
 button:hover,.btn:hover{border-color:var(--accent);color:#fff}
-button.primary{background:var(--accent);color:#04120a;border-color:var(--accent);font-weight:600}
-button.primary:hover{filter:brightness(1.1);color:#04120a}
+.primary{background:var(--accent);color:#04120a;border-color:var(--accent);font-weight:600}
+.primary:hover{filter:brightness(1.1);color:#04120a}
 main{padding:24px;max-width:1400px;margin:0 auto;display:flex;flex-direction:column;gap:24px}
 .kpis{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}
 .kpi{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 16px}
@@ -59,7 +60,7 @@ canvas{max-height:320px}
 <header>
   <h1>Spot<span>Data</span></h1>
   <div id="who">loading…</div>
-  <button id="connect" class="primary">Connect Spotify</button>
+  <a id="connect" class="btn primary" href="/login">Connect Spotify</a>
   <button id="sync">Sync recent</button>
   <button id="enrich">Enrich tops</button>
   <label class="btn" for="file">Import</label>
@@ -191,7 +192,13 @@ $('#enrich').onclick=async()=>{
 };
 $('#logout').onclick=async()=>{await fetch('/logout',{method:'POST'});await loadStatus();};
 
-(async()=>{await loadStatus();await loadStats();wireDrop();})();
+(async()=>{
+  if(location.protocol==='file:'){
+    document.body.innerHTML='<div class="empty"><h2>Open it through the app</h2><p>Run <code>make run</code>, then open <b>http://127.0.0.1:8888</b> — not the HTML file.</p></div>';
+    return;
+  }
+  await loadStatus();await loadStats();wireDrop();
+})();
 </script>
 </body>
 </html>

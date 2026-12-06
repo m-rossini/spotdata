@@ -108,8 +108,9 @@ def recent_rows(items):
         uri = track.get("uri")
         ts = item["played_at"].replace("T", " ").rstrip("Z").split(".")[0]
         ms = int(track.get("duration_ms") or 0)
+        identity = uri or f"{track.get('name')}|{', '.join(a['name'] for a in track.get('artists', []))}"
         rows.append({
-            "dedupe": f"{ts}|{uri}|{ms}", "ts": ts, "ms_played": ms,
+            "dedupe": f"{ts}|{identity}", "ts": ts, "ms_played": ms,
             "track": track.get("name"), "artist": ", ".join(
                 a["name"] for a in track.get("artists", [])),
             "album": (track.get("album") or {}).get("name"), "track_uri": uri,

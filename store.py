@@ -34,6 +34,8 @@ CREATE TABLE IF NOT EXISTS tokens (
   id INTEGER PRIMARY KEY CHECK (id = 1),
   access_token TEXT, refresh_token TEXT, expires_at INTEGER, scope TEXT
 );
+-- dedupe is ts|identity where identity = track_uri or track|artist (no ms_played)
+CREATE UNIQUE INDEX IF NOT EXISTS plays_once ON plays(ts, coalesce(track_uri, track || '|' || artist));
 """
 
 COLS = ("dedupe", "ts", "ms_played", "track", "artist", "album", "track_uri",
@@ -48,13 +50,6 @@ def connect():
     conn = sqlite3.connect(DB_PATH)
     conn.row_factory = sqlite3.Row
     conn.executescript(SCHEMA)
-    try:
-        # Same play from different sources can carry a different ms_played
-        # (API duration vs export), so dedupe on timestamp + song identity.
-        conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS plays_once ON plays("
-                     "ts, coalesce(track_uri, track || '|' || artist))")
-    except sqlite3.IntegrityError:
-        pass  # pre-existing duplicates: the dedupe primary key still applies
     return conn
 
 

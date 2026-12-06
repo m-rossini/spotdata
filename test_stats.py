@@ -8,7 +8,7 @@ import importer  # noqa: E402
 import stats  # noqa: E402
 import store  # noqa: E402
 
-from app import recent_rows  # noqa: E402
+from app import app as flask_app, recent_rows  # noqa: E402
 
 
 EXTENDED = {
@@ -43,6 +43,29 @@ class StoreTest(unittest.TestCase):
         self.assertEqual(store.add_plays(self.conn, rows), 0)
         self.assertEqual(store.count_plays(self.conn), 2)
 
+    def test_dedupe_ignores_ms(self):
+        first = importer.normalize(EXTENDED)
+        second = importer.normalize({**EXTENDED, "ms_played": 1000})  # same play, other source
+        self.assertEqual(store.add_plays(self.conn, [first]), 1)
+        self.assertEqual(store.add_plays(self.conn, [second]), 0)
+        later = importer.normalize({**EXTENDED, "ts": "2021-05-10T09:00:00Z"})
+        self.assertEqual(store.add_plays(self.conn, [later]), 1)
+        self.assertEqual(store.count_plays(self.conn), 2)
+
+    def test_metadata_stats(self):
+        store.add_plays(self.conn, [importer.normalize(EXTENDED)])
+        self.conn.execute("INSERT INTO track_meta (uri, release_date) VALUES (?,?)",
+                          ("spotify:track:a", "1988-05-01"))
+        self.conn.commit()
+        data = stats.build(self.conn)
+        years = next(s for s in data["sections"] if s.get("title") == "Release years")
+        self.assertEqual(years["items"][0]["label"], "1988")
+        facts = next(s for s in data["sections"] if s.get("title") == "Milestones")["items"]
+        labels = {f["label"]: f["value"] for f in facts}
+        self.assertEqual(labels["Avg release year"], "1988")
+        self.assertEqual(labels["Avg release-to-play lag"], "33 years")
+        self.assertTrue(any(s.get("title") == "Play length" for s in data["sections"]))
+
     def test_stats_smile(self):
         rows = [importer.normalize(EXTENDED), importer.normalize(LEGACY)]
         store.add_plays(self.conn, rows)
@@ -51,6 +74,42 @@ class StoreTest(unittest.TestCase):
         kpis = data["sections"][0]["items"]
         self.assertEqual(kpis[0]["value"], 2)
         self.assertAlmostEqual(kpis[1]["value"], (256000 + 120000) / 3_600_000)
+        tracks = next(s for s in data["sections"] if s["type"] == "tracks")
+        self.assertEqual([t["track"] for t in tracks["items"]], ["Song B", "Song A"])
+        top = next(s for s in data["sections"] if s.get("title") == "Top tracks")
+        self.assertEqual(top["kind"], "track")
+        self.assertIn("spotify:track:a", [t["uri"] for t in top["items"]])
+        line = next(s for s in data["sections"] if s["type"] == "line")
+        self.assertEqual(set(line["buckets"]), {"day", "week", "month"})
+
+    def test_plays_paging(self):
+        newer = importer.normalize({**EXTENDED, "ts": "2021-05-10T09:00:00Z",
+                                    "spotify_track_uri": "spotify:track:b",
+                                    "master_metadata_track_name": "Song B"})
+        store.add_plays(self.conn, [importer.normalize(EXTENDED), newer])
+        client = flask_app.test_client()
+        first = client.get("/api/plays?limit=1").get_json()
+        self.assertEqual([t["track"] for t in first["items"]], ["Song B"])
+        self.assertTrue(first["has_more"])
+        second = client.get("/api/plays?offset=1&limit=1").get_json()
+        self.assertEqual([t["track"] for t in second["items"]], ["Song A"])
+        self.assertFalse(second["has_more"])
+
+    def test_range_filter(self):
+        rows = [importer.normalize(EXTENDED),
+                importer.normalize({**EXTENDED, "ts": "2021-05-11T00:00:00Z",
+                                    "spotify_track_uri": "spotify:track:c"})]
+        store.add_plays(self.conn, rows)
+        day = stats.build(self.conn, "2021-05-10 00:00:00", "2021-05-10 23:59:59")
+        self.assertEqual(day["status"]["plays"], 1)
+        self.assertEqual(stats.build(self.conn)["status"]["plays"], 2)  # temp table dropped
+        client = flask_app.test_client()
+        j = client.get("/api/stats?from=2021-05-10&to=2021-05-10").get_json()
+        self.assertEqual(j["status"]["plays"], 1)
+        minute = client.get("/api/stats?from=2021-05-10T07:43&to=2021-05-10T07:43").get_json()
+        self.assertEqual(minute["status"]["plays"], 1)
+        p = client.get("/api/plays?from=2021-05-11&to=2021-05-11").get_json()
+        self.assertEqual([t["track"] for t in p["items"]], ["Song A"])
 
 
 class RecentTest(unittest.TestCase):

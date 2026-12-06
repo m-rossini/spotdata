@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SpotData</title>
-<link rel="icon" href="/static/icon.svg" type="image/svg+xml">
+<link rel="icon" href="/static/icon.svg?v=2" type="image/svg+xml">
 <meta name="theme-color" content="#f6ede0">
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4/dist/chart.umd.min.js"></script>
 <style>
@@ -38,14 +38,37 @@ main{padding:24px;max-width:1400px;margin:0 auto;display:flex;flex-direction:col
 .card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px 20px}
 .card h2{font-size:13px;text-transform:uppercase;letter-spacing:.8px;color:var(--dim);margin:0 0 14px}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:16px;align-items:start}
-.bar{display:grid;grid-template-columns:1fr auto;gap:4px 12px;margin-bottom:9px;font-size:13px}
+.bar{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;margin-bottom:9px;font-size:13px}
 .bar .track{position:relative;padding:2px 0}
 .bar .fill{position:absolute;inset:0;background:rgba(var(--accent-rgb),.13);border-radius:4px;z-index:0}
 .bar .t{position:relative;z-index:1;display:flex;gap:8px;align-items:baseline;overflow:hidden;white-space:nowrap}
+.bar .t .lbl{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.bar .t a{color:inherit;text-decoration:none}
+.bar .t a:hover{color:var(--accent);text-decoration:underline}
 .bar .t small{color:var(--dim);overflow:hidden;text-overflow:ellipsis}
 .bar .n{font-variant-numeric:tabular-nums;color:var(--accent);font-weight:600;z-index:1}
 .facts{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px}
-.fact{border-bottom:1px dashed var(--line);padding-bottom:8px}
+.recent{display:flex;flex-direction:column;gap:5px;font-size:13px}
+.recent .row{display:grid;grid-template-columns:auto minmax(0,1fr);gap:12px;align-items:baseline;border-bottom:1px dashed var(--line);padding-bottom:4px}
+.recent time{color:var(--dim);font-variant-numeric:tabular-nums}
+.recent .tr{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.recent .tr small{color:var(--dim);margin-left:8px}
+.recent a{color:inherit;text-decoration:none}
+.recent a:hover{color:var(--accent);text-decoration:underline}
+.more{margin-top:12px}
+.buckets{display:flex;gap:14px;font-size:12px;color:var(--dim);margin:-6px 0 10px}
+.buckets label{display:flex;align-items:center;gap:5px;cursor:pointer}
+#filters{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:14px 24px 0;max-width:1400px;margin:0 auto;font-size:13px;color:var(--dim)}
+#filters input{font:inherit;font-size:13px;padding:6px 9px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--text)}
+#range{margin-left:auto;font-variant-numeric:tabular-nums}
+#modal{position:fixed;inset:0;background:rgba(44,34,26,.45);display:none;align-items:center;justify-content:center;padding:20px;z-index:10}
+#modal.open{display:flex}
+#modal-card{background:var(--card);border:1px solid var(--line);border-radius:16px;max-width:560px;width:100%;padding:22px;position:relative;max-height:85vh;overflow:auto}
+#modal-close{position:absolute;top:10px;right:10px;padding:2px 10px}
+#modal .song{display:flex;gap:16px;align-items:flex-start}
+#modal .song img{width:120px;height:120px;border-radius:10px;flex:none}
+#modal h3{margin:0 0 4px;font-size:18px}
+#modal p{margin:6px 0;font-size:13px;color:var(--dim)}.fact{border-bottom:1px dashed var(--line);padding-bottom:8px}
 .fact .l{color:var(--dim);font-size:12px}
 .fact .v{font-size:15px}
 .heat{display:grid;grid-template-columns:34px repeat(24,1fr);gap:2px;font-size:9px;color:var(--dim)}
@@ -71,14 +94,22 @@ canvas{max-height:320px}
   <div id="who">loading…</div>
   <a id="connect" class="btn primary" href="/login">Connect Spotify</a>
   <button id="sync">Sync recent</button>
-  <button id="enrich">Enrich tops</button>
+  <button id="enrich">Enrich metadata</button>
   <label class="btn" for="file">Import</label>
   <input id="file" type="file" accept=".zip,.json" hidden>
   <button id="logout">Disconnect</button>
 </header>
 <div id="notice"></div>
+<div id="filters">
+  <label>From <input type="datetime-local" id="from"></label>
+  <label>To <input type="datetime-local" id="to"></label>
+  <button id="apply">Apply</button>
+  <button id="all-time">All time</button>
+  <span id="range"></span>
+</div>
 <main id="app"></main>
 <div id="toast"></div>
+<div id="modal"><div id="modal-card"><button id="modal-close">×</button><div id="modal-body"></div></div></div>
 <script>
 const $ = (s) => document.querySelector(s);
 let chart;
@@ -105,18 +136,92 @@ function fmt(v,f){
 
 function barList(s){
   const max = Math.max(1, ...s.items.map(i=>i.value));
-  return s.items.map((i,idx)=>`<div class="bar"><div class="track">
+  return s.items.map((i,idx)=>{
+    const label = s.kind
+      ? `<a href="${barUrl(s.kind,i.label,i.sub,i.uri)}" target="_blank" rel="noopener">${esc(i.label)}</a>`
+      : esc(i.label);
+    return `<div class="bar"><div class="track">
     <div class="fill" style="width:${100*i.value/max}%"></div>
-    <div class="t"><span>${idx+1}</span><span>${esc(i.label)}</span>${i.sub?`<small>${esc(i.sub)}</small>`:''}</div>
-    </div><div class="n">${fmt(i.value, s.fmt||'int')}</div></div>`).join('');
+    <div class="t"><span>${idx+1}</span><span class="lbl" title="${esc(i.label)}">${label}</span>${i.sub?`<small title="${esc(i.sub)}">${esc(i.sub)}</small>`:''}</div>
+    </div><div class="n">${fmt(i.value, s.fmt||'int')}</div></div>`;
+  }).join('');
+}
+
+function barUrl(kind,label,sub,uri){
+  if(kind==='track' && uri && uri.startsWith('spotify:track:'))
+    return 'https://open.spotify.com/track/' + encodeURIComponent(uri.slice(14));
+  const q = kind==='artist' ? label : `${label} ${sub||''}`.trim();
+  return 'https://open.spotify.com/search/' + encodeURIComponent(q);
 }
 
 function esc(s){return String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));}
 
+const songUrl = t => t.uri && t.uri.startsWith('spotify:track:')
+  ? 'https://open.spotify.com/track/' + encodeURIComponent(t.uri.slice(14))
+  : 'https://open.spotify.com/search/' + encodeURIComponent(`${t.track} ${t.artist||''}`.trim());
+
+let recentOffset = 50;
+let range = {from:'', to:''};
+
+function qs(){
+  const p = new URLSearchParams();
+  if(range.from) p.set('from', range.from);
+  if(range.to) p.set('to', range.to);
+  return p.toString();
+}
+
+function trackRows(items){
+  return items.map(t=>{
+    const title = `${esc(t.track)}${t.artist?' — '+esc(t.artist):''}`;
+    const link = t.uri && t.uri.startsWith('spotify:track:')
+      ? `<a href="${songUrl(t)}" data-uri="${esc(t.uri)}" target="_blank" rel="noopener" onclick="openSong(this.dataset.uri);return false" title="${title}">${esc(t.track)}</a>`
+      : `<a href="${songUrl(t)}" target="_blank" rel="noopener" title="${title}">${esc(t.track)}</a>`;
+    return `<div class="row"><time>${esc(t.ts.slice(5,16))}</time><span class="tr">${link}${t.artist?`<small>${esc(t.artist)}</small>`:''}</span></div>`;
+  }).join('');
+}
+
+async function moreTracks(){
+  const btn=$('#more'); if(!btn || btn.disabled) return;
+  btn.disabled=true;
+  const q=qs();
+  const r=await (await fetch(`/api/plays?offset=${recentOffset}&limit=50${q?'&'+q:''}`)).json();
+  $('#recent .recent').insertAdjacentHTML('beforeend', trackRows(r.items));
+  recentOffset+=r.items.length;
+  if(r.has_more) btn.disabled=false; else btn.remove();
+}
+
+async function openSong(uri){
+  const modal=$('#modal'), body=$('#modal-body');
+  modal.classList.add('open'); body.innerHTML='<p>Loading…</p>';
+  try{
+    const res=await fetch('/api/song?uri='+encodeURIComponent(uri));
+    const j=await res.json();
+    if(!res.ok){body.innerHTML=`<p>${esc(j.error||'Could not load song')}</p>`;return;}
+    body.innerHTML=`<div class="song">${j.image?`<img src="${esc(j.image)}" alt="">`:''}<div>
+      <h3>${esc(j.name)}</h3>
+      <p>${esc((j.artists||[]).join(', '))}${j.album?' · '+esc(j.album):''}</p>
+      ${j.release_date?`<p>Released ${esc(j.release_date)}</p>`:''}
+      ${j.duration_ms?`<p>${Math.round(j.duration_ms/60000)} min${j.popularity!=null?' · popularity '+j.popularity:''}</p>`:''}
+      <p><a href="${esc(j.url)}" target="_blank" rel="noopener">Open in Spotify</a></p>
+    </div></div>`;
+  }catch(e){body.innerHTML='<p>Could not load song</p>';}
+}
+
+function closeSong(){$('#modal').classList.remove('open');}
+
 function render(data){
   const app=$('#app');
+  const st=data.status;
+  if(!range.from && !range.to && !$('#from').value && !$('#to').value && !data.empty){
+    $('#from').value = st.first.replace(' ','T').slice(0,16);
+    $('#to').value = st.last.replace(' ','T').slice(0,16);
+  }
+  $('#range').textContent = data.empty ? '' :
+    `Showing ${st.first.slice(0,16)} → ${st.last.slice(0,16)} · ${st.plays.toLocaleString()} plays`;
   if(data.empty){
-    app.innerHTML=`<div class="empty"><h2>No listening history yet</h2>
+    app.innerHTML = data.filtered
+      ? `<div class="empty"><h2>No plays in this range</h2><p>Pick a wider range, or press All time.</p></div>`
+      : `<div class="empty"><h2>No listening history yet</h2>
       <p>Connect Spotify for live data, or import your <b>Extended streaming history</b> for lifetime stats
       (Spotify → Account → Privacy settings → Download your data).</p>
       <div class="drop" id="drop">Drop the <code>.zip</code> export here, or click to choose a file</div></div>`;
@@ -125,7 +230,7 @@ function render(data){
   const heat = data.sections.find(s=>s.type==='heatmap');
   app.innerHTML = data.sections.map(s=>{
     if(s.type==='kpis') return `<div class="kpis">${s.items.map(i=>`<div class="kpi"><div class="v">${fmt(i.value,i.fmt)}</div><div class="l">${esc(i.label)}</div></div>`).join('')}</div>`;
-    if(s.type==='line') return `<div class="card"><h2>${esc(s.title)}</h2><canvas id="chart"></canvas></div>`;
+    if(s.type==='line') return `<div class="card"><h2>${esc(s.title)}</h2><div class="buckets">${['day','week','month'].map(b=>`<label><input type="radio" name="bucket" value="${b}"${b==='month'?' checked':''} onchange="drawLine()">${b[0].toUpperCase()+b.slice(1)}</label>`).join('')}</div><canvas id="chart"></canvas></div>`;
     if(s.type==='heatmap') return `<div class="card"><h2>${esc(s.title)}</h2><div class="heat" id="heat"></div></div>`;
     if(s.type==='facts') return `<div class="card"><h2>${esc(s.title)}</h2><div class="facts">${s.items.map(f=>`<div class="fact"><div class="l">${esc(f.label)}</div><div class="v">${esc(f.value)}</div></div>`).join('')}</div></div>`;
     return null;
@@ -134,7 +239,12 @@ function render(data){
   const holder = document.createElement('div'); holder.className='grid';
   holder.innerHTML = bars.map(s=>`<div class="card"><h2>${esc(s.title)}</h2>${barList(s)}</div>`).join('');
   app.appendChild(holder);
-  drawHeat(heat); drawLine(data.sections.find(s=>s.type==='line'));
+  const tracks = data.sections.find(s=>s.type==='tracks');
+  if(tracks){
+    recentOffset = tracks.items.length;
+    app.insertAdjacentHTML('beforeend', `<div class="card" id="recent"><h2>${esc(tracks.title)}</h2><div class="recent">${trackRows(tracks.items)}</div>${tracks.items.length===50?'<button id="more" class="more" onclick="moreTracks()">More…</button>':''}</div>`);
+  }
+  drawHeat(heat); lineData = data.sections.find(s=>s.type==='line'); drawLine();
 }
 
 function drawHeat(heat){
@@ -149,14 +259,18 @@ function drawHeat(heat){
   });
 }
 
-function drawLine(line){
-  if(!line) return;
+let lineData;
+
+function drawLine(){
+  if(!lineData) return;
   const el=$('#chart'); if(!el) return;
+  const bucket = document.querySelector('input[name=bucket]:checked')?.value || 'month';
+  const d = lineData.buckets[bucket];
   const c = colors();
   if(chart) chart.destroy();
-  chart = new Chart(el,{type:'line',data:{labels:line.labels,datasets:line.series.map(s=>({
-    label:s.name,data:s.data,borderColor:rgba(c.accent,1),backgroundColor:rgba(c.accent,.14),
-    fill:true,tension:.3,pointRadius:3,pointBackgroundColor:rgba(c.accent,1),borderWidth:2}))},options:{
+  chart = new Chart(el,{type:'line',data:{labels:d.labels,datasets:[{
+    label:'hours',data:d.data,borderColor:rgba(c.accent,1),backgroundColor:rgba(c.accent,.14),
+    fill:true,tension:.3,pointRadius:3,pointBackgroundColor:rgba(c.accent,1),borderWidth:2}]},options:{
     plugins:{legend:{display:false}},maintainAspectRatio:false,
     scales:{x:{ticks:{color:c.dim,maxTicksLimit:12},grid:{color:c.line}},
             y:{ticks:{color:c.dim},grid:{color:c.line}}}}});
@@ -174,7 +288,8 @@ async function loadStatus(){
 }
 
 async function loadStats(){
-  const data = await (await fetch('/api/stats')).json();
+  const q=qs();
+  const data = await (await fetch('/api/stats'+(q?'?'+q:''))).json();
   render(data);
 }
 
@@ -204,12 +319,24 @@ $('#sync').onclick=async()=>{
   await loadStatus(); await loadStats();
 };
 $('#enrich').onclick=async()=>{
-  toast('Fetching genres and release years…');
+  toast('Fetching track metadata…');
   const r=await fetch('/api/enrich',{method:'POST'}); const j=await r.json();
-  toast(r.ok?`Enriched ${j.artists} artists, ${j.tracks} tracks`:'Enrich failed');
+  toast(r.ok?`Enriched ${j.artists} artists, ${j.tracks} tracks${j.remaining?` (${j.remaining} tracks left — click again)`:''}`:'Enrich failed');
   await loadStats();
 };
 $('#logout').onclick=async()=>{await fetch('/logout',{method:'POST'});await loadStatus();};
+
+$('#apply').onclick=()=>{
+  const from=$('#from').value, to=$('#to').value;
+  if(from && to && from>to){toast('From is after To');return;}
+  range={from,to}; loadStats();
+};
+$('#all-time').onclick=()=>{
+  range={from:'',to:''}; $('#from').value=''; $('#to').value=''; loadStats();
+};
+$('#modal-close').onclick=closeSong;
+$('#modal').onclick=e=>{if(e.target.id==='modal')closeSong()};
+document.addEventListener('keydown',e=>{if(e.key==='Escape')closeSong()});
 
 (async()=>{
   if(location.protocol==='file:'){

@@ -3,9 +3,11 @@ import base64
 import hashlib
 import json
 import os
+import re
 import secrets
 import threading
 import time
+from datetime import datetime
 
 from flask import Flask, jsonify, redirect, request, send_from_directory, session
 
@@ -35,6 +37,7 @@ CLIENT_ID = os.environ.get("SPOTIFY_CLIENT_ID", "")
 CLIENT_SECRET = os.environ.get("SPOTIFY_CLIENT_SECRET", "")
 REDIRECT_URI = os.environ.get("SPOTIFY_REDIRECT_URI", "http://127.0.0.1:8888/callback")
 PORT = int(os.environ.get("PORT", "8888"))
+HOST = os.environ.get("HOST", "127.0.0.1")
 SYNC_MINUTES = int(os.environ.get("SYNC_MINUTES", "10"))
 SCOPE = "user-read-recently-played user-top-read user-read-email"
 AUTH = "https://accounts.spotify.com"
@@ -50,7 +53,7 @@ def _secret_key():
         return fh.read().strip()
 
 
-app = Flask(__name__, static_folder=os.path.join(ROOT, "static"), static_url_path="")
+app = Flask(__name__, static_folder=os.path.join(ROOT, "static"), static_url_path="/static")
 app.secret_key = _secret_key()
 app.config["MAX_CONTENT_LENGTH"] = 1024 ** 3  # exports can be large
 
@@ -228,12 +231,85 @@ def status():
     return jsonify(result)
 
 
+def _when(name):
+    """Validated 'from'/'to' query param as a SQL timestamp, or None."""
+    value = request.args.get(name, "").strip()
+    if not value:
+        return None
+    try:
+        dt = datetime.fromisoformat(value)
+    except ValueError:
+        return None
+    if ":" not in value:  # date only
+        return dt.strftime("%Y-%m-%d") + (" 23:59:59" if name == "to" else " 00:00:00")
+    if name == "to" and value.count(":") == 1:  # minute precision: include that minute
+        return dt.strftime("%Y-%m-%d %H:%M:59")
+    return dt.strftime("%Y-%m-%d %H:%M:%S")
+
+
 @app.get("/api/stats")
 def get_stats():
+    date_from, date_to = _when("from"), _when("to")
     conn = store.connect()
-    payload = stats.build(conn)
+    payload = stats.build(conn, date_from, date_to)
     conn.close()
+    if payload.get("empty") and (date_from or date_to):
+        payload["filtered"] = True
     return jsonify(payload)
+
+
+@app.get("/api/plays")
+def get_plays():
+    offset = max(0, request.args.get("offset", 0, type=int))
+    limit = min(200, max(1, request.args.get("limit", 50, type=int)))
+    where, args = ["track IS NOT NULL"], []
+    date_from, date_to = _when("from"), _when("to")
+    if date_from:
+        where.append("ts >= ?")
+        args.append(date_from)
+    if date_to:
+        where.append("ts <= ?")
+        args.append(date_to)
+    conn = store.connect()
+    rows = conn.execute(
+        "SELECT ts, track, artist, track_uri FROM plays WHERE " + " AND ".join(where)
+        + " ORDER BY ts DESC LIMIT ? OFFSET ?", args + [limit + 1, offset]).fetchall()
+    conn.close()
+    return jsonify(has_more=len(rows) > limit, items=[
+        {"ts": r["ts"], "track": r["track"], "artist": r["artist"],
+         "uri": r["track_uri"]} for r in rows[:limit]])
+
+
+@app.get("/api/song")
+def get_song():
+    uri = request.args.get("uri", "")
+    if not uri.startswith("spotify:track:"):
+        return jsonify(error="not a Spotify track"), 400
+    track_id = uri.split(":")[-1]
+    if not re.fullmatch(r"[A-Za-z0-9]{22}", track_id):
+        return jsonify(error="bad track id"), 400
+    conn = store.connect()
+    try:
+        try:
+            track = api_get(conn, f"tracks/{track_id}")
+        except Exception:
+            return jsonify(error="Spotify request failed"), 502
+        if track is None:
+            return jsonify(error="Connect Spotify to see song details"), 409
+        artists = track.get("artists") or []
+    finally:
+        conn.close()
+    album = track.get("album") or {}
+    return jsonify({
+        "name": track.get("name"),
+        "artists": [a["name"] for a in artists],
+        "album": album.get("name"),
+        "image": (album.get("images") or [{}])[0].get("url"),
+        "release_date": album.get("release_date"),
+        "duration_ms": track.get("duration_ms"),
+        "popularity": track.get("popularity"),
+        "url": f"https://open.spotify.com/track/{track_id}",
+    })
 
 
 @app.post("/api/import")
@@ -293,11 +369,42 @@ def enrich():
                 (t.get("uri"), (t.get("album") or {}).get("release_date"),
                  t.get("popularity"), t.get("duration_ms")))
             tracks += 1
+    # Backfill metadata for every played track the top lists missed, so
+    # release-year stats cover the whole history.
+    missing = conn.execute("""
+        SELECT DISTINCT p.track_uri FROM plays p
+        LEFT JOIN track_meta m ON m.uri = p.track_uri
+        WHERE p.track_uri LIKE 'spotify:track:%'
+          AND (m.uri IS NULL OR m.release_date IS NULL)
+        LIMIT 500
+    """).fetchall()
+    for (uri,) in missing:
+        try:
+            t = api_get(conn, f"tracks/{uri.split(':')[-1]}")
+        except Exception:
+            continue
+        if not t:
+            continue
+        conn.execute(
+            "INSERT INTO track_meta (uri, release_date, popularity, duration_ms) "
+            "VALUES (?,?,?,?) ON CONFLICT(uri) DO UPDATE SET "
+            "release_date=excluded.release_date, popularity=excluded.popularity, "
+            "duration_ms=excluded.duration_ms",
+            (t.get("uri"), (t.get("album") or {}).get("release_date"),
+             t.get("popularity"), t.get("duration_ms")))
+        tracks += 1
+        time.sleep(0.05)
+    remaining = conn.execute("""
+        SELECT count(DISTINCT p.track_uri) FROM plays p
+        LEFT JOIN track_meta m ON m.uri = p.track_uri
+        WHERE p.track_uri LIKE 'spotify:track:%'
+          AND (m.uri IS NULL OR m.release_date IS NULL)
+    """).fetchone()[0]
     conn.commit()
     conn.close()
-    return jsonify(artists=artists, tracks=tracks)
+    return jsonify(artists=artists, tracks=tracks, remaining=remaining)
 
 
 if __name__ == "__main__":
     threading.Thread(target=poller, args=(SYNC_MINUTES * 60,), daemon=True).start()
-    app.run(host="127.0.0.1", port=PORT, debug=False)
+    app.run(host=HOST, port=PORT, debug=False)

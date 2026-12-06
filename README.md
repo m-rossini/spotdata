@@ -58,12 +58,13 @@ If you change the port, change `SPOTIFY_REDIRECT_URI` and `PORT` to match.
 | Totals | plays, hours, unique tracks/artists/albums, active days, plays per day, average track length, skip rate |
 | Rankings | top tracks, artists, albums, most played by time |
 | Time | hours per month, hour × weekday heatmap, plays by hour, longest daily streak, longest session, heaviest day |
-| Taste | new artists per year, genres, release decades, top-artist share |
+| Taste | new artists per year, release years, top-artist share, play length |
 | Behaviours | shuffle / offline / incognito share, how tracks end, longest on-repeat run, most played track in one day |
-| Milestones | first and last play, binge records |
+| Milestones | first and last play, average release year and release-to-play lag, binge records |
 
-Genres and decades need **Enrich tops** (a few API calls that cache metadata
-for your top artists and tracks).
+Release years use **Enrich metadata**, which fetches metadata for every played
+track (a few calls per 50 tracks; click again if it reports tracks left).
+Spotify no longer returns artist genres, so that stat stays empty.
 
 ## Adding a stat
 

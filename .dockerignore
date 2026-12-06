@@ -1,0 +1,7 @@
+.git
+.env
+.session_key
+spotdata.db
+__pycache__
+*.pyc
+.idea

@@ -121,7 +121,7 @@ class RecentTest(unittest.TestCase):
         }]
         row = recent_rows(items)[0]
         self.assertEqual(row["ts"], "2024-01-02 03:04:05")
-        self.assertEqual(row["dedupe"], "2024-01-02 03:04:05|spotify:track:x")
+        self.assertEqual(row["dedupe"], "2024-01-02 03:04|spotify:track:x")
         self.assertEqual(row["artist"], "A")
         self.assertEqual(row["source"], "recent")
 

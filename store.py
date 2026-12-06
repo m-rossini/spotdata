@@ -34,8 +34,11 @@ CREATE TABLE IF NOT EXISTS tokens (
   id INTEGER PRIMARY KEY CHECK (id = 1),
   access_token TEXT, refresh_token TEXT, expires_at INTEGER, scope TEXT
 );
--- dedupe is ts|identity where identity = track_uri or track|artist (no ms_played)
-CREATE UNIQUE INDEX IF NOT EXISTS plays_once ON plays(ts, coalesce(track_uri, track || '|' || artist));
+-- dedupe uses minute precision (YYYY-MM-DD HH:MM) + identity (track_uri or track|artist)
+-- same track can't play twice in the same minute
+CREATE UNIQUE INDEX IF NOT EXISTS plays_once ON plays(
+  substr(ts, 1, 16), coalesce(track_uri, track || '|' || artist)
+);
 """
 
 COLS = ("dedupe", "ts", "ms_played", "track", "artist", "album", "track_uri",

@@ -3,6 +3,7 @@ WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 COPY . .
-ENV HOST=0.0.0.0 PORT=8888
-EXPOSE 8888
+RUN chmod 0777 /app
+ENV HOST=0.0.0.0 PORT=8890
+EXPOSE 8890
 CMD ["python", "app.py"]

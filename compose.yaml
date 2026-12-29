@@ -1,0 +1,24 @@
+x-spotdata: &spotdata
+  build:
+    context: .
+    dockerfile: Containerfile
+  image: spotdata:latest
+  env_file: .env
+  volumes:
+    - "${DATA_DIR:-../data/spotify/marcos}:/data:z"
+  user: "${HOST_UID:-1000}:${HOST_GID:-1000}"
+
+services:
+  web:
+    <<: *spotdata
+    ports:
+      - "${PORT:-8890}:${PORT:-8890}"
+    environment:
+      PORT: ${PORT:-8890}
+      SPOTDATA_DB: /data/${DB_NAME:-spotdata.db}
+
+  updater:
+    <<: *spotdata
+    command: ["python", "sync.py"]
+    environment:
+      SPOTDATA_DB: /data/${DB_NAME:-spotdata.db}

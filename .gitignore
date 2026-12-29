@@ -9,4 +9,5 @@ target/
 __pycache__/
 *.pyc
 spotdata.db
+spotdata.db-*
 .session_key

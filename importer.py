@@ -33,7 +33,6 @@ def normalize(item):
         episode = item.get("episode_name")
         if not (track or episode):
             return None
-        kind = "track"
     elif "endTime" in item:  # Legacy StreamingHistory*.json
         try:
             ts = _ts_legacy(item["endTime"])
@@ -46,7 +45,6 @@ def normalize(item):
         episode = None
         if not track:
             return None
-        kind = "track"
     else:
         return None
 
@@ -72,9 +70,11 @@ def normalize(item):
         "incognito": 1 if item.get("incognito_mode") else 0,
         "source": "export",
     }
-    # A legacy entry has no URI; fall back to a synthetic identity.
-    identity = uri or f"{kind}:{track}|{artist}"
-    row["dedupe"] = f"{ts}|{identity}|{ms}"
+    # Identity for dedupe: track_uri if available, else track|artist (no ms_played)
+    # Minute precision: same track can't play twice in same minute
+    ts_min = ts[:16]  # 'YYYY-MM-DD HH:MM'
+    identity = uri or f"{track}|{artist}"
+    row["dedupe"] = f"{ts_min}|{identity}"
     return row
 
 

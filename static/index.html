@@ -4,62 +4,112 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SpotData</title>
-<link rel="icon" href="/static/icon.svg" type="image/svg+xml">
-<meta name="theme-color" content="#f6ede0">
+<link rel="icon" href="/static/icon.svg?v=2" type="image/svg+xml">
+<meta name="theme-color" content="#f4f6fb">
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4/dist/chart.umd.min.js"></script>
 <style>
 :root{
-  --bg:#f6ede0; --card:#fffbf5; --line:#e6d7c3; --text:#2c221a; --dim:#8a7664;
-  --accent:#c05a2e; --accent-rgb:192,90,46; --amber:#e0a23c;
+  --bg:#f4f6fb; --card:#ffffff; --line:#dfe5ef; --text:#0f172a; --dim:#64748b;
+  --accent:#4f46e5; --accent-rgb:79,70,229;
 }
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+body{margin:0;min-height:100vh;color:var(--text);font:15px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;
+  background:radial-gradient(1100px 520px at 8% -12%,#e0e7ff 0%,transparent 60%),
+             radial-gradient(900px 480px at 96% -8%,#cffafe 0%,transparent 55%),var(--bg)}
 header{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:16px;flex-wrap:wrap;
-  padding:14px 24px;background:rgba(246,237,224,.92);border-bottom:1px solid var(--line);backdrop-filter:blur(6px)}
-h1{font:600 21px/1 ui-serif,Georgia,"Times New Roman",serif;margin:0;display:flex;align-items:center;gap:9px;letter-spacing:.2px}
+  padding:14px 24px;background:rgba(244,246,251,.82);border-bottom:1px solid rgba(223,229,239,.85);backdrop-filter:blur(10px)}
+h1{font:650 21px/1 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;margin:0;display:flex;align-items:center;gap:9px;letter-spacing:-.2px}
 h1 img{width:26px;height:26px;border-radius:7px}
-h1 span{color:var(--accent)}
+h1 span{background:linear-gradient(90deg,#4f46e5,#06b6d4);-webkit-background-clip:text;background-clip:text;color:transparent}
 #who{color:var(--dim);font-size:13px;margin-right:auto;display:flex;align-items:center;gap:8px}
 #who img{width:24px;height:24px;border-radius:50%}
 #who b{color:var(--text);font-weight:600}
 button,.btn{font:inherit;font-size:13px;padding:7px 14px;border-radius:999px;border:1px solid var(--line);
   background:var(--card);color:var(--text);cursor:pointer;text-decoration:none;white-space:nowrap}
 button:hover,.btn:hover{border-color:var(--accent);color:var(--accent)}
-.primary{background:var(--accent);color:#fff8f0;border-color:var(--accent);font-weight:600}
-.primary:hover{filter:brightness(1.07);color:#fff8f0}
+.primary{background:var(--accent);color:#fff;border-color:var(--accent);font-weight:600}
+.primary:hover{filter:brightness(1.08);color:#fff}
 main{padding:24px;max-width:1400px;margin:0 auto;display:flex;flex-direction:column;gap:24px}
 #notice{padding:0 24px;max-width:1400px;margin:16px auto 0}
-#notice .card{border-color:#c4472b;background:#fdf0ea}
-#notice h2{color:#c4472b;margin-bottom:4px}
+#notice .card{border-color:#fecaca;background:#fef2f2}
+#notice h2{color:#dc2626;margin-bottom:4px}
 .kpis{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}
-.kpi{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 16px}
-.kpi .v{font-size:25px;font-weight:650;letter-spacing:-.5px}
+.card,.kpi{--g1:#f1f5f9;--g2:#e2e8f0;--hi:#6366f1;position:relative;overflow:hidden;
+  border:1px solid rgba(148,163,184,.22);box-shadow:0 1px 2px rgba(15,23,42,.04),0 12px 32px -22px rgba(15,23,42,.35);
+  transition:box-shadow .18s ease}
+.card::before,.kpi::before{content:"";position:absolute;left:0;right:0;top:0;height:3px;
+  background:linear-gradient(90deg,var(--hi),transparent 85%)}
+.card:hover,.kpi:hover{box-shadow:0 2px 4px rgba(15,23,42,.05),0 16px 38px -18px rgba(15,23,42,.35)}
+.g0{--g1:#eef2ff;--g2:#e0e7ff;--hi:#6366f1}
+.g1{--g1:#f0f9ff;--g2:#e0f2fe;--hi:#0ea5e9}
+.g2{--g1:#ecfeff;--g2:#cffafe;--hi:#06b6d4}
+.g3{--g1:#f0fdfa;--g2:#ccfbf1;--hi:#14b8a6}
+.g4{--g1:#ecfdf5;--g2:#d1fae5;--hi:#10b981}
+.g5{--g1:#f7fee7;--g2:#ecfccb;--hi:#84cc16}
+.g6{--g1:#fefce8;--g2:#fef9c3;--hi:#eab308}
+.g7{--g1:#fff7ed;--g2:#ffedd5;--hi:#f97316}
+.g8{--g1:#fff1f2;--g2:#ffe4e6;--hi:#f43f5e}
+.g9{--g1:#fdf2f8;--g2:#fce7f3;--hi:#ec4899}
+.g10{--g1:#f5f3ff;--g2:#ede9fe;--hi:#8b5cf6}
+.g11{--g1:#f8fafc;--g2:#e2e8f0;--hi:#64748b}
+.kpi{background:linear-gradient(135deg,var(--g1),var(--g2));border-radius:16px;padding:15px 16px 14px;min-width:0}
+.kpi .v{font-size:25px;font-weight:650;letter-spacing:-.5px;line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .kpi .l{color:var(--dim);font-size:12px;text-transform:uppercase;letter-spacing:.6px;margin-top:2px}
-.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px 20px}
+.kpi .n{color:var(--dim);font-size:11px;margin-top:1px;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow-wrap:anywhere}
+.card{background:linear-gradient(155deg,#ffffff 0%,var(--g1) 65%,var(--g2) 100%);border-radius:18px;padding:20px 20px 18px}
 .card h2{font-size:13px;text-transform:uppercase;letter-spacing:.8px;color:var(--dim);margin:0 0 14px}
-.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:16px;align-items:start}
-.bar{display:grid;grid-template-columns:1fr auto;gap:4px 12px;margin-bottom:9px;font-size:13px}
+.grid,#cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:16px;align-items:start}
+#cards{width:100%}
+.card.wide{grid-column:1/-1}
+.card h2{display:flex;align-items:center;gap:8px}
+.card h2 .unit{text-transform:none;letter-spacing:normal;font-weight:400;opacity:.8}
+.card .grip{color:var(--dim);cursor:grab;font-size:15px;line-height:1;letter-spacing:-2px;user-select:none}
+.card .grip:active{cursor:grabbing}
+.card.dragging{opacity:.4}
+.card.drag-over{outline:2px dashed var(--accent);outline-offset:3px}
+.bar{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;margin-bottom:9px;font-size:13px}
 .bar .track{position:relative;padding:2px 0}
 .bar .fill{position:absolute;inset:0;background:rgba(var(--accent-rgb),.13);border-radius:4px;z-index:0}
 .bar .t{position:relative;z-index:1;display:flex;gap:8px;align-items:baseline;overflow:hidden;white-space:nowrap}
+.bar .t .lbl{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.bar .t a{color:inherit;text-decoration:none}
+.bar .t a:hover{color:var(--accent);text-decoration:underline}
 .bar .t small{color:var(--dim);overflow:hidden;text-overflow:ellipsis}
 .bar .n{font-variant-numeric:tabular-nums;color:var(--accent);font-weight:600;z-index:1}
-.facts{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px}
-.fact{border-bottom:1px dashed var(--line);padding-bottom:8px}
-.fact .l{color:var(--dim);font-size:12px}
-.fact .v{font-size:15px}
+.recent{display:flex;flex-direction:column;gap:5px;font-size:13px}
+.recent .row{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;align-items:baseline;border-bottom:1px dashed var(--line);padding-bottom:4px}
+.recent .cnt{color:var(--dim);font-size:12px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.recent time{color:var(--dim);font-variant-numeric:tabular-nums}
+.recent .tr{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.recent .tr small{color:var(--dim);margin-left:8px}
+.recent a{color:inherit;text-decoration:none}
+.recent a:hover{color:var(--accent);text-decoration:underline}
+.more{margin-top:12px}
+.buckets{display:flex;gap:14px;font-size:12px;color:var(--dim);margin:-6px 0 10px}
+.buckets label{display:flex;align-items:center;gap:5px;cursor:pointer}
+#filters{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:14px 24px 0;max-width:1400px;margin:0 auto;font-size:13px;color:var(--dim)}
+#filters input{font:inherit;font-size:13px;padding:6px 9px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--text)}
+#range{margin-left:auto;font-variant-numeric:tabular-nums}
+#modal{position:fixed;inset:0;background:rgba(15,23,42,.45);display:none;align-items:center;justify-content:center;padding:20px;z-index:10}
+#modal.open{display:flex}
+#modal-card{background:var(--card);border:1px solid var(--line);border-radius:16px;max-width:560px;width:100%;padding:22px;position:relative;max-height:85vh;overflow:auto}
+#modal-close{position:absolute;top:10px;right:10px;padding:2px 10px}
+#modal .song{display:flex;gap:16px;align-items:flex-start}
+#modal .song img{width:120px;height:120px;border-radius:10px;flex:none}
+#modal h3{margin:0 0 4px;font-size:18px}
+#modal p{margin:6px 0;font-size:13px;color:var(--dim)}
 .heat{display:grid;grid-template-columns:34px repeat(24,1fr);gap:2px;font-size:9px;color:var(--dim)}
-.heat .c{aspect-ratio:1;border-radius:2px;background:#eee2d2}
+.heat .c{aspect-ratio:1;border-radius:2px;background:#e8edf5}
 .heat .lbl{display:flex;align-items:center}
 .heat .hour{text-align:center}
 .empty{text-align:center;padding:60px 20px;color:var(--dim)}
-.empty h2{color:var(--text);font-size:23px;margin-bottom:8px;font-family:ui-serif,Georgia,serif;font-weight:600}
+.empty h2{color:var(--text);font-size:23px;margin-bottom:8px;font-weight:650;letter-spacing:-.3px}
 .empty p{max-width:560px;margin:0 auto 18px}
-.drop{border:2px dashed var(--line);border-radius:16px;padding:26px;margin-top:20px;cursor:pointer;color:var(--dim);background:rgba(255,251,245,.5)}
+.drop{border:2px dashed #cbd5e1;border-radius:16px;padding:26px;margin-top:20px;cursor:pointer;color:var(--dim);background:rgba(255,255,255,.6)}
 .drop.over{border-color:var(--accent);color:var(--accent)}
 #toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:var(--card);
   border:1px solid var(--accent);padding:10px 18px;border-radius:999px;font-size:13px;opacity:0;
-  transition:opacity .25s;pointer-events:none;z-index:9;box-shadow:0 6px 24px rgba(90,60,30,.12)}
+  transition:opacity .25s;pointer-events:none;z-index:9;box-shadow:0 10px 30px rgba(15,23,42,.18)}
 #toast.show{opacity:1}
 .hint{color:var(--dim);font-size:12px;margin-top:10px}
 canvas{max-height:320px}
@@ -71,14 +121,22 @@ canvas{max-height:320px}
   <div id="who">loading…</div>
   <a id="connect" class="btn primary" href="/login">Connect Spotify</a>
   <button id="sync">Sync recent</button>
-  <button id="enrich">Enrich tops</button>
+  <button id="enrich">Enrich metadata</button>
   <label class="btn" for="file">Import</label>
   <input id="file" type="file" accept=".zip,.json" hidden>
   <button id="logout">Disconnect</button>
 </header>
 <div id="notice"></div>
+<div id="filters">
+  <label>From <input type="datetime-local" id="from"></label>
+  <label>To <input type="datetime-local" id="to"></label>
+  <button id="apply">Apply</button>
+  <button id="all-time">All time</button>
+  <span id="range"></span>
+</div>
 <main id="app"></main>
 <div id="toast"></div>
+<div id="modal"><div id="modal-card"><button id="modal-close">×</button><div id="modal-body"></div></div></div>
 <script>
 const $ = (s) => document.querySelector(s);
 let chart;
@@ -93,48 +151,243 @@ function colors(){
 }
 const rgba = (rgb, a) => `rgba(${rgb},${a})`;
 
+function fmtDuration(mins){
+  if(mins < 1) return `${Math.max(1, Math.round(mins*60))} sec`;
+  if(mins < 60) return `${Math.round(mins)} min`;
+  const total = Math.round(mins), h = Math.floor(total/60), m = total%60;
+  return m ? `${h.toLocaleString()} h ${m} min` : `${h.toLocaleString()} h`;
+}
+
 function fmt(v,f){
   if(v==null) return '—';
   if(f==='int') return Math.round(v).toLocaleString();
-  if(f==='hours') return v<1 ? `${Math.round(v*60)} min` : `${v.toLocaleString(undefined,{maximumFractionDigits:1})} h`;
+  if(f==='hours') return fmtDuration(v*60);
   if(f==='pct') return `${v.toFixed(1)}%`;
-  if(f==='min') return v<120 ? `${Math.round(v)} min` : `${(v/60).toFixed(1)} h`;
+  if(f==='min') return fmtDuration(v);
   if(f==='dec') return v.toFixed(1);
   return String(v);
 }
 
+let regionNames;
+try{ regionNames = new Intl.DisplayNames(['en'], {type:'region'}); }catch{}
+function countryLabel(code){
+  if(!code || code.length !== 2 || !/^[A-Za-z]{2}$/.test(code) || !regionNames) return code;
+  try{
+    const name = regionNames.of(code.toUpperCase());
+    return name && name !== code ? `${name} (${code})` : code;
+  }catch{ return code; }
+}
+
 function barList(s){
   const max = Math.max(1, ...s.items.map(i=>i.value));
-  return s.items.map((i,idx)=>`<div class="bar"><div class="track">
+  return s.items.map((i,idx)=>{
+    const shown = s.kind==='country' ? countryLabel(i.label) : i.label;
+    const label = s.kind && s.kind!=='country'
+      ? `<a href="${barUrl(s.kind,shown,i.sub,i.uri)}" target="_blank" rel="noopener">${esc(shown)}</a>`
+      : esc(shown);
+    return `<div class="bar"><div class="track">
     <div class="fill" style="width:${100*i.value/max}%"></div>
-    <div class="t"><span>${idx+1}</span><span>${esc(i.label)}</span>${i.sub?`<small>${esc(i.sub)}</small>`:''}</div>
-    </div><div class="n">${fmt(i.value, s.fmt||'int')}</div></div>`).join('');
+    <div class="t"><span>${idx+1}</span><span class="lbl" title="${esc(shown)}">${label}</span>${i.sub?`<small title="${esc(i.sub)}">${esc(i.sub)}</small>`:''}</div>
+    </div><div class="n">${fmt(i.value, s.fmt||'int')}</div></div>`;
+  }).join('');
+}
+
+function barUrl(kind,label,sub,uri){
+  if(kind==='track' && uri && uri.startsWith('spotify:track:'))
+    return 'https://open.spotify.com/track/' + encodeURIComponent(uri.slice(14));
+  const q = kind==='artist' ? label : `${label} ${sub||''}`.trim();
+  return 'https://open.spotify.com/search/' + encodeURIComponent(q);
 }
 
 function esc(s){return String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));}
 
+const songUrl = t => t.uri && t.uri.startsWith('spotify:track:')
+  ? 'https://open.spotify.com/track/' + encodeURIComponent(t.uri.slice(14))
+  : 'https://open.spotify.com/search/' + encodeURIComponent(`${t.track} ${t.artist||''}`.trim());
+
+let recentOffset = 50;
+let range = {from:'', to:''};
+
+function qs(){
+  const p = new URLSearchParams();
+  if(range.from) p.set('from', range.from);
+  if(range.to) p.set('to', range.to);
+  return p.toString();
+}
+
+function trackRows(items){
+  return items.map(t=>{
+    const title = `${esc(t.track)}${t.artist?' — '+esc(t.artist):''}`;
+    const link = t.uri && t.uri.startsWith('spotify:track:')
+      ? `<a href="${songUrl(t)}" data-uri="${esc(t.uri)}" target="_blank" rel="noopener" onclick="openSong(this.dataset.uri);return false" title="${title}">${esc(t.track)}</a>`
+      : `<a href="${songUrl(t)}" target="_blank" rel="noopener" title="${title}">${esc(t.track)}</a>`;
+    const cnt = t.plays != null ? `<span class="cnt" title="Total plays in history">${t.plays.toLocaleString()} plays</span>` : '';
+    return `<div class="row"><time>${esc(t.ts.slice(5,16))}</time><span class="tr">${link}${t.artist?`<small>${esc(t.artist)}</small>`:''}</span>${cnt}</div>`;
+  }).join('');
+}
+
+async function moreTracks(){
+  const btn=$('#more'); if(!btn || btn.disabled) return;
+  btn.disabled=true;
+  const q=qs();
+  const r=await (await fetch(`/api/plays?offset=${recentOffset}&limit=50${q?'&'+q:''}`)).json();
+  $('#recent .recent').insertAdjacentHTML('beforeend', trackRows(r.items));
+  recentOffset+=r.items.length;
+  if(r.has_more) btn.disabled=false; else btn.remove();
+}
+
+async function openSong(uri){
+  const modal=$('#modal'), body=$('#modal-body');
+  modal.classList.add('open'); body.innerHTML='<p>Loading…</p>';
+  try{
+    const res=await fetch('/api/song?uri='+encodeURIComponent(uri));
+    const j=await res.json();
+    if(!res.ok){body.innerHTML=`<p>${esc(j.error||'Could not load song')}</p>`;return;}
+    body.innerHTML=`<div class="song">${j.image?`<img src="${esc(j.image)}" alt="">`:''}<div>
+      <h3>${esc(j.name)}</h3>
+      <p>${esc((j.artists||[]).join(', '))}${j.album?' · '+esc(j.album):''}</p>
+      ${j.release_date?`<p>Released ${esc(j.release_date)}</p>`:''}
+      ${j.duration_ms?`<p>${Math.round(j.duration_ms/60000)} min${j.popularity!=null?' · popularity '+j.popularity:''}</p>`:''}
+      ${j.plays!=null?`<p>${j.plays.toLocaleString()} plays in your history</p>`:''}
+      <p><a href="${esc(j.url)}" target="_blank" rel="noopener">Open in Spotify</a></p>
+    </div></div>`;
+  }catch(e){body.innerHTML='<p>Could not load song</p>';}
+}
+
+function closeSong(){$('#modal').classList.remove('open');}
+
 function render(data){
   const app=$('#app');
+  const st=data.status;
+  if(!range.from && !range.to && !$('#from').value && !$('#to').value && !data.empty){
+    $('#from').value = st.first.replace(' ','T').slice(0,16);
+    $('#to').value = st.last.replace(' ','T').slice(0,16);
+  }
+  $('#range').textContent = data.empty ? '' :
+    `Showing ${st.first.slice(0,16)} → ${st.last.slice(0,16)} · ${st.plays.toLocaleString()} plays`;
   if(data.empty){
-    app.innerHTML=`<div class="empty"><h2>No listening history yet</h2>
+    app.innerHTML = data.filtered
+      ? `<div class="empty"><h2>No plays in this range</h2><p>Pick a wider range, or press All time.</p></div>`
+      : `<div class="empty"><h2>No listening history yet</h2>
       <p>Connect Spotify for live data, or import your <b>Extended streaming history</b> for lifetime stats
       (Spotify → Account → Privacy settings → Download your data).</p>
       <div class="drop" id="drop">Drop the <code>.zip</code> export here, or click to choose a file</div></div>`;
     wireDrop(); return;
   }
-  const heat = data.sections.find(s=>s.type==='heatmap');
-  app.innerHTML = data.sections.map(s=>{
-    if(s.type==='kpis') return `<div class="kpis">${s.items.map(i=>`<div class="kpi"><div class="v">${fmt(i.value,i.fmt)}</div><div class="l">${esc(i.label)}</div></div>`).join('')}</div>`;
-    if(s.type==='line') return `<div class="card"><h2>${esc(s.title)}</h2><canvas id="chart"></canvas></div>`;
-    if(s.type==='heatmap') return `<div class="card"><h2>${esc(s.title)}</h2><div class="heat" id="heat"></div></div>`;
-    if(s.type==='facts') return `<div class="card"><h2>${esc(s.title)}</h2><div class="facts">${s.items.map(f=>`<div class="fact"><div class="l">${esc(f.label)}</div><div class="v">${esc(f.value)}</div></div>`).join('')}</div></div>`;
-    return null;
-  }).filter(Boolean).join('');
-  const bars = data.sections.filter(s=>s.type==='bars');
-  const holder = document.createElement('div'); holder.className='grid';
-  holder.innerHTML = bars.map(s=>`<div class="card"><h2>${esc(s.title)}</h2>${barList(s)}</div>`).join('');
-  app.appendChild(holder);
-  drawHeat(heat); drawLine(data.sections.find(s=>s.type==='line'));
+  const sections = sortSections(data.sections);
+  const heat = sections.find(s=>s.type==='heatmap');
+  const kpis = sections.find(s=>s.type==='kpis');
+  const cards = sections.filter(s=>s.type!=='kpis');
+  const card = (s, inner, wide, id) => {
+    const tip = `Drag to reorder · ${s.title}${s.unit?` (${s.unit})`:''}`;
+    return `<div class="card ${gradClass(cardId(s))}${wide?' wide':''}"${id?` id="${id}"`:''} data-card-id="${esc(cardId(s))}" draggable="true" title="${esc(tip)}"><h2><span class="grip" title="Drag to reorder" aria-hidden="true">⋮⋮</span>${esc(s.title)}${s.unit?` <span class="unit">(${esc(s.unit)})</span>`:''}</h2>${inner}</div>`;
+  };
+  app.innerHTML = (kpis?`<div class="kpis">${kpis.items.map(i=>{
+    const val = fmt(i.value, i.fmt);
+    const tip = `${i.label}: ${val}${i.note ? ` — ${i.note}` : ''}`;
+    return `<div class="kpi ${gradClass(i.label)}" title="${esc(tip)}"><div class="v">${val}</div><div class="l">${esc(i.label)}</div>${i.note?`<div class="n">${esc(i.note)}</div>`:''}</div>`;
+  }).join('')}</div>`:'') +
+    `<div id="cards">${cards.map(s=>{
+      if(s.type==='line') return card(s, `<div class="buckets">${['day','week','month'].map(b=>`<label><input type="radio" name="bucket" value="${b}"${b==='month'?' checked':''} onchange="drawLine()">${b[0].toUpperCase()+b.slice(1)}</label>`).join('')}</div><canvas id="chart"></canvas>`, true);
+      if(s.type==='heatmap') return card(s, `<div class="heat" id="heat"></div>`, true);
+      if(s.type==='bars') return card(s, barList(s));
+      if(s.type==='tracks') return card(s, `<div class="recent">${trackRows(s.items)}</div>${s.items.length===50?'<button id="more" class="more" onclick="moreTracks()">More…</button>':''}`, true, 'recent');
+      return '';
+    }).join('')}</div>`;
+  const tracks = cards.find(s=>s.type==='tracks');
+  if(tracks) recentOffset = tracks.items.length;
+  fitKpis();
+  wireSort($('#cards'));
+  drawHeat(heat); lineData = sections.find(s=>s.type==='line'); drawLine();
+}
+
+function fitKpis(){
+  const range = document.createRange();
+  document.querySelectorAll('.kpi .v').forEach(el=>{
+    el.style.fontSize='';
+    let size=parseFloat(getComputedStyle(el).fontSize)||25;
+    const fits = () => {
+      range.selectNodeContents(el);
+      return range.getBoundingClientRect().width <= el.getBoundingClientRect().width - 1;
+    };
+    while(!fits() && size>11){ size-=1; el.style.fontSize=size+'px'; }
+  });
+}
+let fitFrame;
+window.addEventListener('resize',()=>{
+  cancelAnimationFrame(fitFrame);
+  fitFrame=requestAnimationFrame(fitKpis);
+});
+
+const ORDER_KEY = 'spotdata.cardOrder';
+const cardId = s => `${s.type}:${s.title || ''}`;
+function gradClass(key){
+  let h = 0;
+  for(const ch of String(key)) h = (h*31 + ch.codePointAt(0)) >>> 0;
+  return `g${h % 12}`;
+}
+function loadOrder(){
+  try{ const v = JSON.parse(localStorage.getItem(ORDER_KEY)); return Array.isArray(v)?v:[]; }
+  catch{ return []; }
+}
+function sortSections(sections){
+  const order = loadOrder(), pos = new Map(order.map((id,i)=>[id,i]));
+  return sections.map((s,i)=>({s,i})).sort((a,b)=>{
+    const ak = pos.has(cardId(a.s)) ? pos.get(cardId(a.s)) : 1e9 + a.i;
+    const bk = pos.has(cardId(b.s)) ? pos.get(cardId(b.s)) : 1e9 + b.i;
+    return ak - bk;
+  }).map(x=>x.s);
+}
+function wireSort(holder){
+  if(!holder) return;
+  const save = () => {
+    const order = [...holder.querySelectorAll(':scope > .card')].map(el=>el.dataset.cardId).filter(Boolean);
+    try{ localStorage.setItem(ORDER_KEY, JSON.stringify(order)); }catch{}
+  };
+  let dragged = null, lastX = 0, lastY = 0, scrollDir = 0, raf = 0;
+  const placeOver = (el, x, y) => {
+    if(!dragged || !el || dragged===el || el.parentElement!==holder) return;
+    holder.querySelectorAll('.drag-over').forEach(n=>n.classList.remove('drag-over'));
+    el.classList.add('drag-over');
+    const r = el.getBoundingClientRect();
+    const after = y > r.top + r.height/2 || (y >= r.top && y <= r.bottom && x > r.left + r.width/2);
+    holder.insertBefore(dragged, after ? el.nextSibling : el);
+  };
+  const autoScroll = () => {
+    raf = 0;
+    if(!dragged || !scrollDir) return;
+    window.scrollBy(0, scrollDir * 18);
+    const hit = document.elementFromPoint(lastX, lastY);
+    placeOver(hit && hit.closest('.card'), lastX, lastY);
+    raf = requestAnimationFrame(autoScroll);
+  };
+  holder.querySelectorAll(':scope > .card').forEach(el=>{
+    el.addEventListener('dragstart', e=>{
+      dragged = el; el.classList.add('dragging');
+      e.dataTransfer.effectAllowed = 'move';
+      e.dataTransfer.setData('text/plain', el.dataset.cardId || '');
+    });
+    el.addEventListener('dragend', ()=>{
+      el.classList.remove('dragging');
+      holder.querySelectorAll('.drag-over').forEach(x=>x.classList.remove('drag-over'));
+      dragged = null; scrollDir = 0; if(raf){ cancelAnimationFrame(raf); raf = 0; }
+      save();
+    });
+    el.addEventListener('dragover', e=>{
+      if(!dragged || dragged===el) return;
+      e.preventDefault();
+      placeOver(el, e.clientX, e.clientY);
+    });
+    el.addEventListener('drop', e=>e.preventDefault());
+  });
+  holder.addEventListener('dragover', e=>{
+    if(!dragged) return;
+    e.preventDefault();
+    lastX = e.clientX; lastY = e.clientY;
+    const edge = 90;
+    scrollDir = e.clientY < edge ? -1 : e.clientY > window.innerHeight - edge ? 1 : 0;
+    if(scrollDir && !raf) raf = requestAnimationFrame(autoScroll);
+  });
 }
 
 function drawHeat(heat){
@@ -142,21 +395,25 @@ function drawHeat(heat){
   const c = colors();
   const max = Math.max(1, ...heat.values.flat());
   const el=$('#heat'); if(!el) return;
-  el.innerHTML = '<div></div>' + heat.cols.map(h=>`<div class="hour">${h%3===0?h:''}</div>`).join('');
+  el.innerHTML = '<div></div>' + heat.cols.map(h=>`<div class="hour">${h%3===0?h+'h':''}</div>`).join('');
   heat.rows.forEach((row,r)=>{
     el.insertAdjacentHTML('beforeend', `<div class="lbl">${esc(row)}</div>` +
       heat.values[r].map((v,h)=>`<div class="c" title="${esc(row)} ${h}:00 · ${v} plays" style="background:${v?rgba(c.accent,0.12+0.8*v/max):''}"></div>`).join(''));
   });
 }
 
-function drawLine(line){
-  if(!line) return;
+let lineData;
+
+function drawLine(){
+  if(!lineData) return;
   const el=$('#chart'); if(!el) return;
+  const bucket = document.querySelector('input[name=bucket]:checked')?.value || 'month';
+  const d = lineData.buckets[bucket];
   const c = colors();
   if(chart) chart.destroy();
-  chart = new Chart(el,{type:'line',data:{labels:line.labels,datasets:line.series.map(s=>({
-    label:s.name,data:s.data,borderColor:rgba(c.accent,1),backgroundColor:rgba(c.accent,.14),
-    fill:true,tension:.3,pointRadius:3,pointBackgroundColor:rgba(c.accent,1),borderWidth:2}))},options:{
+  chart = new Chart(el,{type:'line',data:{labels:d.labels,datasets:[{
+    label:'hours',data:d.data,borderColor:rgba(c.accent,1),backgroundColor:rgba(c.accent,.14),
+    fill:true,tension:.3,pointRadius:3,pointBackgroundColor:rgba(c.accent,1),borderWidth:2}]},options:{
     plugins:{legend:{display:false}},maintainAspectRatio:false,
     scales:{x:{ticks:{color:c.dim,maxTicksLimit:12},grid:{color:c.line}},
             y:{ticks:{color:c.dim},grid:{color:c.line}}}}});
@@ -174,7 +431,8 @@ async function loadStatus(){
 }
 
 async function loadStats(){
-  const data = await (await fetch('/api/stats')).json();
+  const q=qs();
+  const data = await (await fetch('/api/stats'+(q?'?'+q:''))).json();
   render(data);
 }
 
@@ -204,16 +462,28 @@ $('#sync').onclick=async()=>{
   await loadStatus(); await loadStats();
 };
 $('#enrich').onclick=async()=>{
-  toast('Fetching genres and release years…');
+  toast('Fetching track metadata…');
   const r=await fetch('/api/enrich',{method:'POST'}); const j=await r.json();
-  toast(r.ok?`Enriched ${j.artists} artists, ${j.tracks} tracks`:'Enrich failed');
+  toast(r.ok?`Enriched ${j.artists} artists, ${j.tracks} tracks${j.remaining?` (${j.remaining} tracks left — click again)`:''}`:'Enrich failed');
   await loadStats();
 };
 $('#logout').onclick=async()=>{await fetch('/logout',{method:'POST'});await loadStatus();};
 
+$('#apply').onclick=()=>{
+  const from=$('#from').value, to=$('#to').value;
+  if(from && to && from>to){toast('From is after To');return;}
+  range={from,to}; loadStats();
+};
+$('#all-time').onclick=()=>{
+  range={from:'',to:''}; $('#from').value=''; $('#to').value=''; loadStats();
+};
+$('#modal-close').onclick=closeSong;
+$('#modal').onclick=e=>{if(e.target.id==='modal')closeSong()};
+document.addEventListener('keydown',e=>{if(e.key==='Escape')closeSong()});
+
 (async()=>{
   if(location.protocol==='file:'){
-    document.body.innerHTML='<div class="empty"><h2>Open it through the app</h2><p>Run <code>make run</code>, then open <b>http://127.0.0.1:8888</b> — not the HTML file.</p></div>';
+    document.body.innerHTML='<div class="empty"><h2>Open it through the app</h2><p>Run <code>make run</code>, then open <b>http://127.0.0.1:8890</b> — not the HTML file.</p></div>';
     return;
   }
   const err=new URLSearchParams(location.search).get('error');

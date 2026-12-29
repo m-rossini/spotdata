@@ -3,7 +3,7 @@ import os
 import sqlite3
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
-DB_PATH = os.environ.get("SPOTDATA_DB", os.path.join(ROOT, "spotdata.db"))
+DB_PATH = os.path.join(ROOT, os.environ.get("SPOTDATA_DB", "spotdata.db"))
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS plays (
@@ -34,6 +34,11 @@ CREATE TABLE IF NOT EXISTS tokens (
   id INTEGER PRIMARY KEY CHECK (id = 1),
   access_token TEXT, refresh_token TEXT, expires_at INTEGER, scope TEXT
 );
+-- dedupe uses minute precision (YYYY-MM-DD HH:MM) + identity (track_uri or track|artist)
+-- same track can't play twice in the same minute
+CREATE UNIQUE INDEX IF NOT EXISTS plays_once ON plays(
+  substr(ts, 1, 16), coalesce(track_uri, track || '|' || artist)
+);
 """
 
 COLS = ("dedupe", "ts", "ms_played", "track", "artist", "album", "track_uri",
@@ -45,8 +50,10 @@ INSERT = f"INSERT OR IGNORE INTO plays ({','.join(COLS)}) VALUES ({','.join('?' 
 
 
 def connect():
-    conn = sqlite3.connect(DB_PATH)
+    conn = sqlite3.connect(DB_PATH, timeout=10)
     conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA busy_timeout=10000")
+    conn.execute("PRAGMA journal_mode=WAL")
     conn.executescript(SCHEMA)
     return conn
 

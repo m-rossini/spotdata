@@ -20,10 +20,11 @@ For real lifetime numbers you need Spotify's **Extended streaming history**:
 
 The app does both: OAuth for live data, import for full history.
 
-While it is running, it polls the last 50 plays every `SYNC_MINUTES`
-(default 10) and stores anything new — so history keeps growing on its own
-from now on. It cannot backfill: if the app is off for long enough that you
-play more than 50 tracks, that gap is lost.
+A separate updater process polls the last 50 plays every `SYNC_MINUTES`
+(default 10) and stores anything new, so history keeps growing on its own
+even when the browser is closed or the web server is stopped. It cannot
+backfill: if the updater is off long enough that you play more than 50
+tracks, that gap is lost.
 
 ## Run
 
@@ -31,21 +32,53 @@ play more than 50 tracks, that gap is lost.
 make init          # copy .env.example -> .env (once)
 make doctor        # checks interpreter, deps, .env, database
 make install       # pip install -r requirements.txt
-make run           # http://127.0.0.1:8888
+make run           # web app on http://127.0.0.1:8890
+make sync          # updater, in a second terminal
 ```
 
 `make` alone lists every target. The database is a single SQLite file
-(`spotdata.db`). `PYTHON=` picks the interpreter (defaults to the first one
-that already has Flask).
+(`spotdata.db`) shared by both processes. SQLite runs in WAL mode with a busy
+timeout so the web app and updater can read/write it at the same time.
+`PYTHON=` picks the interpreter (defaults to the first one that already has
+Flask).
+
+### Containers
+
+Containers run through Compose, detached:
+
+```bash
+make up      # build and start web + updater in the background
+make logs    # follow their output (Ctrl-C stops following, not the containers)
+make down    # stop and remove both containers
+```
+
+The web app is on `:PORT`, taken from the workspace port registry
+(`SPOTDATA_PORT_WEB`, currently 8890). Both services mount the database's directory at
+`/data` (not just the DB file) so SQLite can share its WAL/SHM files.
+Stopping or restarting the web container does not stop the updater or
+syncing.
+
+### Deploy to another machine
+
+```bash
+make deploy TARGET=user@machine
+```
+
+This copies the app, `.env` and a consistent snapshot of the local SQLite
+database to `~/spotdata` on the target (`REMOTE_DIR=spotdata` to change it),
+backs up any previous remote database to `spotdata.db.bak`, then rebuilds and
+restarts the web and updater containers there. The target needs SSH access and
+Docker or Podman with Compose. The app listens on the same `PORT` (default
+8890): `http://machine:8890/`.
 
 ### Spotify app setup
 
 In the [developer dashboard](https://developer.spotify.com/dashboard) create an
 app and add the redirect URI **exactly** as in your `.env` (the default is
-`http://127.0.0.1:8888/callback`):
+`http://127.0.0.1:8890/callback`):
 
 ```
-http://127.0.0.1:8888/callback
+http://127.0.0.1:8890/callback
 ```
 
 Then put the client ID (and secret, optional — the login uses PKCE) in `.env`.
@@ -58,12 +91,13 @@ If you change the port, change `SPOTIFY_REDIRECT_URI` and `PORT` to match.
 | Totals | plays, hours, unique tracks/artists/albums, active days, plays per day, average track length, skip rate |
 | Rankings | top tracks, artists, albums, most played by time |
 | Time | hours per month, hour × weekday heatmap, plays by hour, longest daily streak, longest session, heaviest day |
-| Taste | new artists per year, genres, release decades, top-artist share |
+| Taste | new artists per year, release years, top-artist share, play length |
 | Behaviours | shuffle / offline / incognito share, how tracks end, longest on-repeat run, most played track in one day |
-| Milestones | first and last play, binge records |
+| Milestones | first and last play, average release year and release-to-play lag, binge records |
 
-Genres and decades need **Enrich tops** (a few API calls that cache metadata
-for your top artists and tracks).
+Release years use **Enrich metadata**, which fetches metadata for every played
+track (a few calls per 50 tracks; click again if it reports tracks left).
+Spotify no longer returns artist genres, so that stat stays empty.
 
 ## Adding a stat
 
@@ -77,9 +111,10 @@ Every stat is a SQL query in `stats.py`. Add a `bars(...)` call (or a `line` /
 - The legacy export (`StreamingHistory*.json`) only has local timestamps and no
   URIs; those are stored as-is and counted.
 - Exact duplicate rows are dropped on re-import, so importing twice is safe.
-- The server binds to `127.0.0.1` only. This is a single-user local app.
-- Auto-sync and the **Sync recent** button use the same code path; both are
-  idempotent thanks to the dedupe key.
+- Run directly, the server binds to `127.0.0.1` only; the container image binds
+  `0.0.0.0` so the deployed app is reachable on the LAN.
+- The updater and the **Sync recent** button use the same code path; both are
+  idempotent thanks to the dedupe key. The web app never polls on its own.
 
 ## Tests
 

@@ -5,15 +5,10 @@ import json
 import os
 import re
 import secrets
-import threading
 import time
 from datetime import datetime
 
 from flask import Flask, jsonify, redirect, request, send_from_directory, session
-
-import importer
-import stats
-import store
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 
@@ -31,12 +26,16 @@ def load_env(path=os.path.join(ROOT, ".env")):
             os.environ.setdefault(key.strip(), value.strip().strip("'\""))
 
 
-load_env()
+load_env()  # before store: store reads SPOTDATA_DB at import
+
+import importer  # noqa: E402
+import stats  # noqa: E402
+import store  # noqa: E402
 
 CLIENT_ID = os.environ.get("SPOTIFY_CLIENT_ID", "")
 CLIENT_SECRET = os.environ.get("SPOTIFY_CLIENT_SECRET", "")
-REDIRECT_URI = os.environ.get("SPOTIFY_REDIRECT_URI", "http://127.0.0.1:8888/callback")
-PORT = int(os.environ.get("PORT", "8888"))
+REDIRECT_URI = os.environ.get("SPOTIFY_REDIRECT_URI", "http://127.0.0.1:8890/callback")
+PORT = int(os.environ.get("PORT", "8890"))
 HOST = os.environ.get("HOST", "127.0.0.1")
 SYNC_MINUTES = int(os.environ.get("SYNC_MINUTES", "10"))
 SCOPE = "user-read-recently-played user-top-read user-read-email"
@@ -132,21 +131,6 @@ def collect_recent(conn):
     rows = recent_rows(recent.get("items", []))
     return {"received": len(rows), "inserted": store.add_plays(conn, rows),
             "total": store.count_plays(conn)}
-
-
-def poller(interval):
-    """Keep collecting from now on; the API cannot give us anything older."""
-    while True:
-        try:
-            conn = store.connect()
-            if store.get_tokens(conn):
-                result = collect_recent(conn)
-                if result and result["inserted"]:
-                    print(f"[sync] +{result['inserted']} plays", flush=True)
-            conn.close()
-        except Exception as exc:  # a dead network must not kill the poller
-            print(f"[sync] failed: {exc}", flush=True)
-        time.sleep(interval)
 
 
 @app.get("/")
@@ -265,22 +249,28 @@ def get_stats():
 def get_plays():
     offset = max(0, request.args.get("offset", 0, type=int))
     limit = min(200, max(1, request.args.get("limit", 50, type=int)))
-    where, args = ["track IS NOT NULL"], []
+    where, args = ["r.track IS NOT NULL"], []
     date_from, date_to = _when("from"), _when("to")
     if date_from:
-        where.append("ts >= ?")
+        where.append("r.ts >= ?")
         args.append(date_from)
     if date_to:
-        where.append("ts <= ?")
+        where.append("r.ts <= ?")
         args.append(date_to)
     conn = store.connect()
     rows = conn.execute(
-        "SELECT ts, track, artist, track_uri FROM plays WHERE " + " AND ".join(where)
-        + " ORDER BY ts DESC LIMIT ? OFFSET ?", args + [limit + 1, offset]).fetchall()
+        "WITH counts AS ("
+        " SELECT coalesce(track_uri, track || '|' || artist) AS k, count(*) AS n"
+        " FROM main.plays WHERE track IS NOT NULL GROUP BY k"
+        ") SELECT r.ts, r.track, r.artist, r.track_uri, c.n AS plays"
+        " FROM plays r LEFT JOIN counts c"
+        " ON c.k = coalesce(r.track_uri, r.track || '|' || r.artist)"
+        " WHERE " + " AND ".join(where)
+        + " ORDER BY r.ts DESC LIMIT ? OFFSET ?", args + [limit + 1, offset]).fetchall()
     conn.close()
     return jsonify(has_more=len(rows) > limit, items=[
         {"ts": r["ts"], "track": r["track"], "artist": r["artist"],
-         "uri": r["track_uri"]} for r in rows[:limit]])
+         "uri": r["track_uri"], "plays": r["plays"] or 0} for r in rows[:limit]])
 
 
 @app.get("/api/song")
@@ -293,6 +283,8 @@ def get_song():
         return jsonify(error="bad track id"), 400
     conn = store.connect()
     try:
+        plays = conn.execute(
+            "SELECT count(*) FROM plays WHERE track_uri = ?", (uri,)).fetchone()[0]
         try:
             track = api_get(conn, f"tracks/{track_id}")
         except Exception:
@@ -311,6 +303,7 @@ def get_song():
         "release_date": album.get("release_date"),
         "duration_ms": track.get("duration_ms"),
         "popularity": track.get("popularity"),
+        "plays": plays,
         "url": f"https://open.spotify.com/track/{track_id}",
     })
 
@@ -409,5 +402,4 @@ def enrich():
 
 
 if __name__ == "__main__":
-    threading.Thread(target=poller, args=(SYNC_MINUTES * 60,), daemon=True).start()
     app.run(host=HOST, port=PORT, debug=False)

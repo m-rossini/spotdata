@@ -15,11 +15,13 @@ REMOTE_DIR ?= spotdata
 CONTAINER_RUNTIME ?= $(shell command -v podman 2>/dev/null || command -v docker 2>/dev/null || echo "")
 COMPOSE ?= $(shell command -v docker >/dev/null 2>&1 && echo "docker compose" || echo "podman compose")
 CONTAINER_IMAGE ?= spotdata:latest
+REGISTRY ?= 192.168.1.114:5000
+TAG ?= $(shell git rev-parse --short HEAD 2>/dev/null || echo latest)
 DB_ABS := $(abspath $(DB))
 DB_DIR := $(dir $(DB_ABS))
 DB_NAME := $(notdir $(DB_ABS))
 
-.PHONY: help doctor init install run sync test clean build up down logs deploy
+.PHONY: help doctor init install run sync test clean build push up down logs deploy
 
 ##@ Help
 
@@ -60,6 +62,10 @@ test: ## run the test suite
 build: ## build the container image from Containerfile
 	@test -n "$(CONTAINER_RUNTIME)" || { echo "no podman/docker found"; exit 1; }
 	$(CONTAINER_RUNTIME) build -t $(CONTAINER_IMAGE) -f Containerfile .
+
+push: build ## push spotdata image to the local registry
+	$(CONTAINER_RUNTIME) tag $(CONTAINER_IMAGE) $(REGISTRY)/spotdata/spotdata:$(TAG)
+	$(CONTAINER_RUNTIME) push $(REGISTRY)/spotdata/spotdata:$(TAG)
 
 up: ## build and start web + updater containers detached
 	@test -f .env || { echo ".env missing — run make init"; exit 1; }

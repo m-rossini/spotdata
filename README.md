@@ -36,11 +36,12 @@ make run           # web app on http://127.0.0.1:8890
 make sync          # updater, in a second terminal
 ```
 
-`make` alone lists every target. The database is a single SQLite file
-(`spotdata.db`) shared by both processes. SQLite runs in WAL mode with a busy
-timeout so the web app and updater can read/write it at the same time.
-`PYTHON=` picks the interpreter (defaults to the first one that already has
-Flask).
+`make` alone lists every target. The database is a single SQLite file shared by
+both processes. It lives at `SPOTDATA_DB` (default `spotdata.db` next to
+`app.py`; the Makefile defaults it to `../data/spotify/marcos/spotdata.db`).
+SQLite runs in WAL mode with a busy timeout so the web app and updater can
+read/write it at the same time. `PYTHON=` picks the interpreter (defaults to
+the first one that already has Flask).
 
 ### Containers
 
@@ -83,6 +84,17 @@ http://127.0.0.1:8890/callback
 
 Then put the client ID (and secret, optional — the login uses PKCE) in `.env`.
 If you change the port, change `SPOTIFY_REDIRECT_URI` and `PORT` to match.
+
+## In the browser
+
+Open `http://[IP_ADDRESS]:8890/` (or your `PORT`). The page shows KPIs at the top, then one card per stat: rankings, time-of-day heatmaps, streaks, genres-decades taste, behaviours and milestones.
+
+- **Date range:** use **From** / **To** to filter every stat to a window. The URL reflects the filter, so you can bookmark or share a range.
+- **Import history:** drag your Spotify Extended streaming-history `.zip` onto the drop zone, or click to choose it. Exact duplicates are dropped, so re-importing is safe. The legacy `StreamingHistory*.json` also works.
+- **Sync recent:** **Sync recent** polls Spotify's last 50 plays and stores anything new. It's the same code path the standalone `make sync` updater uses, so both stay in sync.
+- **Enrich metadata:** **Enrich metadata** fetches release years and popularity for played tracks so release-year stats cover your full history. Click again if it reports tracks left.
+- **Cards:** every stat card is draggable — grab the `⋮⋮` grip to reorder them. Your order is remembered for the session.
+- **Song detail:** click a track in the recent-plays list to see its album, release date, popularity and total plays.
 
 ## What you get
 
